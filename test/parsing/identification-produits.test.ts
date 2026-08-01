@@ -51,4 +51,19 @@ describe("analyserIdentificationProduits", () => {
   it("retourne un tableau vide pour un tableau de tokens vide", () => {
     expect(analyserIdentificationProduits([])).toEqual([]);
   });
+
+  // P2-4 : un token de forme ISO mais inexistant au calendrier ne doit pas
+  // finir dans produit_rappele.date_limite (colonne `date`).
+  it("ne classe pas comme date un token ISO inexistant au calendrier", () => {
+    const resultat = analyserIdentificationProduits(["3701002416628", "2021-13-45"]);
+    expect(resultat).toHaveLength(1);
+    expect(resultat[0]?.dateLimite).toBeNull();
+    // Le token reste exploitable comme lot plutôt que d'être perdu.
+    expect(resultat[0]?.lot).toBe("2021-13-45");
+  });
+
+  it("classe normalement une date ISO valide", () => {
+    const resultat = analyserIdentificationProduits(["3701002416628", "2021-02-28"]);
+    expect(resultat[0]?.dateLimite).toBe("2021-02-28");
+  });
 });

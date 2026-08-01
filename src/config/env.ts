@@ -16,6 +16,18 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
+// Charge .env s'il existe, sans imposer de drapeau à l'appelant : la même
+// commande fonctionne sous tsx, sous node et sous systemd (où les variables
+// viennent déjà de EnvironmentFile — l'absence du fichier n'est pas une erreur).
+// Les variables déjà définies dans l'environnement ne sont pas écrasées.
+export function chargerFichierEnv(chemin = ".env"): void {
+  try {
+    process.loadEnvFile(chemin);
+  } catch {
+    // Fichier absent ou illisible : on s'en remet à process.env.
+  }
+}
+
 export function loadEnv(): Env {
   const result = envSchema.safeParse(process.env);
   if (!result.success) {

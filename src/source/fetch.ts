@@ -28,19 +28,26 @@ export interface ResultatAnalyseFiche {
 
 // Analyse tolérante : le payload brut est toujours retourné (destiné à
 // fiche_snapshot.payload), indépendamment du succès de la validation Zod.
-export function analyserFichesSource(donnees: unknown): ResultatAnalyseFiche[] {
+//
+// Générateur et non tableau : sur 18 276 fiches, matérialiser les résultats
+// ajoutait une centaine de mégaoctets à un tas déjà chargé du JSON analysé.
+export function* analyserFichesSource(donnees: unknown): Generator<ResultatAnalyseFiche> {
   if (!Array.isArray(donnees)) {
     throw new Error("Le fichier source n'est pas un tableau JSON");
   }
-  return donnees.map((entree) => {
+  for (const entree of donnees) {
     const payload = entree as Record<string, unknown>;
     const derive = detecterDerive(payload);
     const resultat = rappelConsoFicheSchema.safeParse(payload);
-    return {
+    yield {
       payload,
-      fiche: resultat.success ? resultat.data : null,
+      // Le schéma est en `.passthrough()` sans aucune transformation : la
+      // sortie de Zod est structurellement identique à son entrée. On
+      // réutilise donc l'objet d'origine plutôt que la copie produite par
+      // Zod, qui doublait l'empreinte mémoire pour un résultat équivalent.
+      fiche: resultat.success ? (payload as unknown as RappelConsoFiche) : null,
       derive,
       erreur: resultat.success ? undefined : resultat.error.message,
     };
-  });
+  }
 }

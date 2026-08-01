@@ -1,10 +1,7 @@
 import { defineConfig } from "drizzle-kit";
+import { chargerFichierEnv } from "./src/config/env";
 
-try {
-  process.loadEnvFile(".env");
-} catch {
-  // .env absent (ex. CI où DATABASE_URL est déjà dans l'environnement)
-}
+chargerFichierEnv();
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {

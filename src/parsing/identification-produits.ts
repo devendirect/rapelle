@@ -1,3 +1,4 @@
+import { estDateIsoValide } from "./date-iso";
 import { analyserGtin, estCandidatGtin } from "./gtin";
 
 // Piège n°1 : seuls 44,2 % des fiches suivent une structure de blocs
@@ -20,8 +21,6 @@ interface TokenClassifie {
   brut: string;
   type: TypeToken;
 }
-
-const REGEX_DATE_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 // Les 3 libellés dominants observés (>800 occurrences chacun sur 18 276
 // fiches). Au-delà, 104 variantes textuelles existent dans la longue traîne
@@ -47,7 +46,10 @@ function ressembleAUnLot(texte: string): boolean {
 function classifierToken(tokenBrut: string): TokenClassifie {
   const token = tokenBrut.trim();
   if (estCandidatGtin(token)) return { brut: token, type: "gtin" };
-  if (REGEX_DATE_ISO.test(token)) return { brut: token, type: "date_iso" };
+  // Une date de forme ISO mais inexistante au calendrier ("2021-13-45") n'est
+  // pas classée comme date : elle retombe en "reste" plutôt que de provoquer
+  // un échec d'insertion sur produit_rappele.date_limite.
+  if (estDateIsoValide(token)) return { brut: token, type: "date_iso" };
   if (LIBELLES_TYPE_DATE_CONNUS.has(token.toLowerCase())) {
     return { brut: token, type: "libelle_type_date" };
   }

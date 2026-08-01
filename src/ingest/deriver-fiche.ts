@@ -7,12 +7,15 @@ export interface ContexteDerivation {
   sousCategorieId: number;
   marqueId: number | null;
   maintenant: Date;
+  /** Hash du payload observé, recopié sur la fiche pour le chemin rapide. */
+  contenuHash: string;
 }
 
 export interface EtatFicheDerive {
   numeroFiche: string;
   sourceId: number;
   rappelGuid: string;
+  contenuHash: string;
   statut: Statut;
   datePublication: Date;
   dateFinProcedure: string | null;
@@ -46,6 +49,18 @@ export interface EtatFicheDerive {
   derniereObservation: Date;
 }
 
+// La source emploie "9999-12-31" comme sentinelle signifiant « pas de fin
+// prévue » (fiche 2024-07-0212). Ce n'est pas une date : la conserver ferait
+// afficher « fin prévue le 31/12/9999 » et fausserait toute statistique de
+// durée. Le statut reste inchangé (une date si lointaine était déjà traitée
+// comme future, donc `en_cours`), et le payload brut du snapshot conserve
+// bien entendu la valeur d'origine.
+const SENTINELLE_SANS_FIN = "9999-12-31";
+
+function normaliserDateFin(valeur: string | null): string | null {
+  return valeur === SENTINELLE_SANS_FIN ? null : valeur;
+}
+
 // liens_vers_les_images est une chaîne source unique, potentiellement
 // multi-URL séparée par '|' — jamais un tableau JSON malgré le nom.
 function decouperLiensImages(valeur: string | null): string[] | null {
@@ -62,15 +77,18 @@ function decouperLiensImages(valeur: string | null): string[] | null {
 // `fiche`. Ne touche pas la base — testable indépendamment.
 export function deriverEtatFiche(source: RappelConsoFiche, contexte: ContexteDerivation): EtatFicheDerive {
   const { statut, dateFinProcedure, resolueDe } = resoudreStatut({
-    dateFinProcedureStructuree: source.date_de_fin_de_la_procedure_de_rappel,
+    dateFinProcedureStructuree: normaliserDateFin(source.date_de_fin_de_la_procedure_de_rappel),
     texteLibreFallback: source.informations_complementaires_publiques,
     presenteDansSource: contexte.presenteDansSource,
+    // Date d'observation en UTC, cohérente avec les dates de la source.
+    dateObservation: contexte.maintenant.toISOString().slice(0, 10),
   });
 
   return {
     numeroFiche: source.numero_fiche,
     sourceId: source.id,
     rappelGuid: source.rappel_guid,
+    contenuHash: contexte.contenuHash,
     statut,
     datePublication: new Date(source.date_publication),
     dateFinProcedure,

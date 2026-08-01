@@ -54,4 +54,23 @@ describe("tokeniserRisques", () => {
   it("ne plante pas sur une parenthèse non fermée (tolérance aux données sales)", () => {
     expect(() => tokeniserRisques("risque (mal formé")).not.toThrow();
   });
+
+  // Le champ combine deux séparateurs. Sans la barre verticale, "blessures|
+  // incendie" (111 occurrences réelles) restait un token composé : 320 valeurs
+  // distinctes au lieu de 74.
+  it("découpe aussi sur la barre verticale", () => {
+    expect(tokeniserRisques("blessures|incendie")).toEqual(["blessures", "incendie"]);
+    expect(tokeniserRisques("arrêt respiratoire|dommages internes")).toEqual([
+      "arrêt respiratoire",
+      "dommages internes",
+    ]);
+  });
+
+  it("combine les deux séparateurs sans casser les parenthèses", () => {
+    expect(tokeniserRisques("blessures|corps étrangers (verre, métal), incendie")).toEqual([
+      "blessures",
+      "corps étrangers (verre, métal)",
+      "incendie",
+    ]);
+  });
 });

@@ -1,4 +1,4 @@
-import { integer, pgTable, serial, varchar } from "drizzle-orm/pg-core";
+import { integer, pgTable, serial, text, varchar } from "drizzle-orm/pg-core";
 
 export const marque = pgTable("marque", {
   id: serial("id").primaryKey(),
@@ -10,7 +10,8 @@ export const marque = pgTable("marque", {
 // Table d'alias : une valeur brute connue pointe vers une entité.
 // Une valeur brute inconnue ne crée jamais d'entité — elle part en triage.
 export const marqueAlias = pgTable("marque_alias", {
-  valeurBrute: varchar("valeur_brute", { length: 255 }).primaryKey(),
+  // `text` : valeur issue d'un champ libre, aucune longueur garantie (P2-6).
+  valeurBrute: text("valeur_brute").primaryKey(),
   marqueId: integer("marque_id")
     .notNull()
     .references(() => marque.id),

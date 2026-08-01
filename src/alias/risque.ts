@@ -1,13 +1,17 @@
-import { eq } from "drizzle-orm";
-import type { Db } from "../db/client";
-import { risqueAlias } from "../db/schema";
-import { enregistrerTriage, normaliserValeur } from "./engine";
+import { noterTriage, normaliserValeur, type MoteurAlias } from "./engine";
 
-// `risques_encourus` contient des parenthèses avec virgules internes — cas
-// réel : "corps étrangers inertes (verre, métal, plastique, papier,
-// textile…)". Un split naïf sur ',' produit des faux tokens (ex.
-// "textile…)"). On ne split donc que sur les virgules situées hors
-// parenthèses (profondeur 0).
+// `risques_encourus` combine deux séparateurs — la virgule et la barre
+// verticale ("blessures|incendie", 111 occurrences) — et contient par
+// ailleurs des parenthèses à virgules internes : "corps étrangers inertes
+// (verre, métal, plastique, papier, textile…)". On découpe donc sur ',' et
+// '|', mais uniquement hors parenthèses (profondeur 0), faute de quoi un
+// split naïf produirait des faux tokens comme "textile…)".
+//
+// Mesuré sur le fichier réel : prendre '|' en compte fait passer de 320 à 74
+// valeurs distinctes, et la couverture des 35 premiers alias de 91,6 % à
+// 96,4 %.
+const SEPARATEURS_RISQUE = new Set([",", "|"]);
+
 export function tokeniserRisques(texte: string): string[] {
   const tokens: string[] = [];
   let courant = "";
@@ -17,7 +21,7 @@ export function tokeniserRisques(texte: string): string[] {
     if (caractere === "(") profondeur++;
     else if (caractere === ")") profondeur = Math.max(0, profondeur - 1);
 
-    if (caractere === "," && profondeur === 0) {
+    if (SEPARATEURS_RISQUE.has(caractere) && profondeur === 0) {
       tokens.push(courant);
       courant = "";
     } else {
@@ -32,21 +36,14 @@ export function tokeniserRisques(texte: string): string[] {
 // Résout chaque risque mentionné vers un risque_id connu. Les valeurs sans
 // alias partent en triage (jamais de création automatique) et sont
 // simplement absentes du résultat.
-export async function resoudreRisques(db: Db, texteBrut: string | null): Promise<number[]> {
+export function resoudreRisques(moteur: MoteurAlias, texteBrut: string | null): number[] {
   if (!texteBrut) return [];
 
-  const ids: number[] = [];
+  const ids = new Set<number>();
   for (const token of tokeniserRisques(texteBrut)) {
-    const [alias] = await db
-      .select({ risqueId: risqueAlias.risqueId })
-      .from(risqueAlias)
-      .where(eq(risqueAlias.valeurBrute, token))
-      .limit(1);
-    if (alias) {
-      ids.push(alias.risqueId);
-    } else {
-      await enregistrerTriage(db, "risque", token);
-    }
+    const risqueId = moteur.risques.get(token);
+    if (risqueId !== undefined) ids.add(risqueId);
+    else noterTriage(moteur, "risque", token);
   }
-  return ids;
+  return [...ids];
 }

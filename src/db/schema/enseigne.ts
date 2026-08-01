@@ -1,4 +1,4 @@
-import { integer, pgEnum, pgTable, primaryKey, serial, varchar } from "drizzle-orm/pg-core";
+import { integer, pgEnum, pgTable, primaryKey, serial, text, varchar } from "drizzle-orm/pg-core";
 import { fiche } from "./fiche";
 
 // "generique" pour les valeurs comme "gms", "grossistes", "pharmacies",
@@ -15,7 +15,9 @@ export const enseigne = pgTable("enseigne", {
 
 // Une valeur brute inconnue ne crée jamais d'entité — elle part en triage.
 export const enseigneAlias = pgTable("enseigne_alias", {
-  valeurBrute: varchar("valeur_brute", { length: 255 }).primaryKey(),
+  // `text` : c'est ici que la contrainte était la plus tendue (250/255) —
+  // le champ distributeurs contient des adresses postales complètes (P2-6).
+  valeurBrute: text("valeur_brute").primaryKey(),
   enseigneId: integer("enseigne_id")
     .notNull()
     .references(() => enseigne.id),

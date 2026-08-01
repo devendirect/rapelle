@@ -63,14 +63,36 @@ export interface DeriveSchema {
   champsDisparus: string[];
 }
 
+// Instance partagée pour le cas nominal (aucune dérive), qui représente la
+// quasi-totalité des 18 276 fiches : évite d'allouer deux tableaux par fiche.
+// Gelée car partagée entre tous les appelants.
+const AUCUNE_DERIVE: DeriveSchema = Object.freeze({
+  champsInconnus: Object.freeze([]) as unknown as string[],
+  champsDisparus: Object.freeze([]) as unknown as string[],
+});
+
 // Compare les clés du payload brut à celles attendues. Ne valide pas les
 // types (le schéma Zod ci-dessus s'en charge) — sert uniquement à détecter
 // l'apparition/disparition de champs dans la source, pour alerter sans
 // interrompre l'ingestion.
 export function detecterDerive(payload: Record<string, unknown>): DeriveSchema {
-  const cles = new Set(Object.keys(payload));
+  const cles = Object.keys(payload);
+
+  // Chemin rapide : même cardinalité et toutes les clés connues => identique.
+  if (cles.length === CHAMPS_CONNUS.size) {
+    let toutesConnues = true;
+    for (const cle of cles) {
+      if (!CHAMPS_CONNUS.has(cle)) {
+        toutesConnues = false;
+        break;
+      }
+    }
+    if (toutesConnues) return AUCUNE_DERIVE;
+  }
+
+  const presentes = new Set(cles);
   return {
-    champsInconnus: [...cles].filter((c) => !CHAMPS_CONNUS.has(c)),
-    champsDisparus: [...CHAMPS_CONNUS].filter((c) => !cles.has(c)),
+    champsInconnus: cles.filter((c) => !CHAMPS_CONNUS.has(c)),
+    champsDisparus: [...CHAMPS_CONNUS].filter((c) => !presentes.has(c)),
   };
 }

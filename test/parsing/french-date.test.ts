@@ -32,4 +32,17 @@ describe("parserDateFrancaiseEnToutesLettres", () => {
   it("rejette un texte qui n'est pas une date", () => {
     expect(parserDateFrancaiseEnToutesLettres("les pièces de rechange seront disponibles")).toBeNull();
   });
+
+  // P2-4 : sans validation calendaire, "31 février" produisait "2026-02-31",
+  // que PostgreSQL rejette à l'insertion.
+  it("rejette une date inexistante au calendrier plutôt que de l'assembler", () => {
+    expect(parserDateFrancaiseEnToutesLettres("31 février 2026")).toBeNull();
+    expect(parserDateFrancaiseEnToutesLettres("31 avril 2026")).toBeNull();
+    expect(parserDateNumeriqueFrancaise("31/02/2026")).toBeNull();
+  });
+
+  it("accepte le 29 février d'une année bissextile et refuse celui d'une année commune", () => {
+    expect(parserDateFrancaiseEnToutesLettres("29 février 2024")).toBe("2024-02-29");
+    expect(parserDateFrancaiseEnToutesLettres("29 février 2026")).toBeNull();
+  });
 });

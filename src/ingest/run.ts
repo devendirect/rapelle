@@ -1,15 +1,19 @@
-import { desc, eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
+import type { Pool, PoolClient } from "pg";
+import { chargerMoteurAlias, viderFileTriage, type MoteurAlias } from "../alias/engine";
 import { resoudreEnseignes } from "../alias/enseigne";
 import { resoudreMarque } from "../alias/marque";
 import { resoudreRisques } from "../alias/risque";
 import type { Db } from "../db/client";
 import {
   categorie,
+  evenementFiche,
   fiche,
   ficheEnseigne,
   ficheRisque,
   ficheSnapshot,
   ingestionRun,
+  marque,
   produitRappele,
   sousCategorie,
 } from "../db/schema";
@@ -22,6 +26,7 @@ import { slugifier } from "./slug";
 
 export interface OptionsIngestion {
   db: Db;
+  pool: Pool;
   urlSource: string;
 }
 
@@ -30,235 +35,430 @@ export interface ResultatIngestion {
   nbNouvelles: number;
   nbModifiees: number;
   nbDisparues: number;
+  nbReapparues: number;
+  nbErreurs: number;
 }
 
-// Référentiel propre (10 catégories / 57 sous-catégories, cf. point 9 du
-// plan) : rattachement direct par upsert sur slug, sans alias ni triage.
-async function resoudreCategorie(db: Db, nom: string): Promise<number> {
+// Identifiant arbitraire mais stable du verrou consultatif d'ingestion.
+const CLE_VERROU_INGESTION = 4711;
+// Au-delà, un problème systémique est plus probable qu'une fiche isolée.
+// Le ratio seul ne suffit pas : sur un fichier de deux fiches, une seule
+// erreur ferait 50 %. On exige donc aussi un nombre absolu d'échecs, pour que
+// le garde-fou ne se déclenche que sur un volume significatif.
+const SEUIL_ECHEC_RATIO = 0.05;
+const SEUIL_ECHEC_ABSOLU = 20;
+const TAILLE_LOT_MISE_A_JOUR = 5000;
+
+/** État courant d'une fiche déjà connue, chargé en une passe au démarrage. */
+interface EtatConnu {
+  id: number;
+  numeroFiche: string;
+  contenuHash: string;
+  presenteDansSource: boolean;
+  aUneDateDeFin: boolean;
+}
+
+// ---------------------------------------------------------------- verrou
+
+// systemd empêche deux démarrages de la même unité, mais rien n'empêche une
+// exécution manuelle de chevaucher celle du timer. Le verrou est posé sur une
+// connexion dédiée : un verrou consultatif est lié à la session, or Drizzle
+// emprunte une connexion différente à chaque requête.
+async function acquerirVerrou(pool: Pool): Promise<PoolClient | null> {
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query<{ obtenu: boolean }>(
+      "SELECT pg_try_advisory_lock($1) AS obtenu",
+      [CLE_VERROU_INGESTION],
+    );
+    if (rows[0]?.obtenu) return client;
+  } catch (erreur) {
+    client.release();
+    throw erreur;
+  }
+  client.release();
+  return null;
+}
+
+async function libererVerrou(client: PoolClient): Promise<void> {
+  try {
+    await client.query("SELECT pg_advisory_unlock($1)", [CLE_VERROU_INGESTION]);
+  } finally {
+    client.release();
+  }
+}
+
+// ------------------------------------------------------------ référentiels
+
+// Le référentiel catégorie/sous-catégorie est propre et minuscule (10 et 57
+// valeurs) : un cache évite un upsert par fiche. Résolu sur la connexion
+// racine et non dans la transaction de la fiche, pour que le cache reste
+// valide même si cette transaction échoue ensuite.
+interface CacheReferentiel {
+  categories: Map<string, number>;
+  sousCategories: Map<string, number>;
+}
+
+async function resoudreCategorie(db: Db, cache: CacheReferentiel, nom: string): Promise<number> {
+  const enCache = cache.categories.get(nom);
+  if (enCache !== undefined) return enCache;
+
   const [ligne] = await db
     .insert(categorie)
     .values({ nom, slug: slugifier(nom) })
     .onConflictDoUpdate({ target: categorie.slug, set: { nom } })
     .returning({ id: categorie.id });
+
+  cache.categories.set(nom, ligne!.id);
   return ligne!.id;
 }
 
-async function resoudreSousCategorie(db: Db, categorieId: number, nom: string): Promise<number> {
+async function resoudreSousCategorie(
+  db: Db,
+  cache: CacheReferentiel,
+  categorieId: number,
+  nom: string,
+): Promise<number> {
+  const enCache = cache.sousCategories.get(nom);
+  if (enCache !== undefined) return enCache;
+
   const [ligne] = await db
     .insert(sousCategorie)
     .values({ categorieId, nom, slug: slugifier(nom) })
     .onConflictDoUpdate({ target: sousCategorie.slug, set: { nom, categorieId } })
     .returning({ id: sousCategorie.id });
+
+  cache.sousCategories.set(nom, ligne!.id);
   return ligne!.id;
 }
 
-// produit_rappele / fiche_enseigne / fiche_risque sont de l'état dérivé
-// courant (pas de l'historique — voir fiche_snapshot pour ça) : on les
-// remplace intégralement à chaque changement plutôt que de les diffing.
+// --------------------------------------------------------- tables dérivées
+
+// produit_rappele / fiche_enseigne / fiche_risque décrivent l'état courant
+// (l'historique est dans fiche_snapshot) : on les remplace intégralement
+// plutôt que de calculer un différentiel.
 async function remplacerProduitsRappeles(db: Db, ficheId: number, tokens: readonly string[]): Promise<void> {
   await db.delete(produitRappele).where(eq(produitRappele.ficheId, ficheId));
   const produits = analyserIdentificationProduits(tokens);
   if (produits.length === 0) return;
-  await db.insert(produitRappele).values(
-    produits.map((p) => ({
-      ficheId,
-      gtinBrut: p.gtinBrut,
-      gtin14: p.gtin14,
-      gtinValide: p.gtinValide,
-      lot: p.lot,
-      dateLimite: p.dateLimite,
-      typeDate: p.typeDate,
-    })),
-  );
+  await db.insert(produitRappele).values(produits.map((p) => ({ ficheId, ...p })));
 }
 
-async function remplacerEnseignes(db: Db, ficheId: number, texteDistributeurs: string | null): Promise<void> {
+async function remplacerEnseignes(db: Db, moteur: MoteurAlias, ficheId: number, texte: string | null): Promise<void> {
   await db.delete(ficheEnseigne).where(eq(ficheEnseigne.ficheId, ficheId));
-  const ids = [...new Set(await resoudreEnseignes(db, texteDistributeurs))];
+  const ids = resoudreEnseignes(moteur, texte);
   if (ids.length === 0) return;
   await db.insert(ficheEnseigne).values(ids.map((enseigneId) => ({ ficheId, enseigneId })));
 }
 
-async function remplacerRisques(db: Db, ficheId: number, texteRisques: string | null): Promise<void> {
+async function remplacerRisques(db: Db, moteur: MoteurAlias, ficheId: number, texte: string | null): Promise<void> {
   await db.delete(ficheRisque).where(eq(ficheRisque.ficheId, ficheId));
-  const ids = [...new Set(await resoudreRisques(db, texteRisques))];
+  const ids = resoudreRisques(moteur, texte);
   if (ids.length === 0) return;
   await db.insert(ficheRisque).values(ids.map((risqueId) => ({ ficheId, risqueId })));
 }
 
-interface TraitementFiche {
-  estNouvelle: boolean;
-  estModifiee: boolean;
+// ------------------------------------------------------- traitement fiche
+
+interface ContexteTraitement {
+  db: Db;
+  runId: number;
+  moteur: MoteurAlias;
+  cache: CacheReferentiel;
+  maintenant: Date;
 }
 
-// Algorithme d'ingestion (étapes 2-4 du plan), pour une fiche du fichier
-// source. Chaque fiche est traitée dans sa propre transaction : en cas
-// d'échec à mi-parcours, ni l'état courant ni les tables dérivées ne
-// restent partiellement écrits (idempotence à la reprise).
-async function traiterFiche(
-  db: Db,
-  runId: number,
+/**
+ * Écrit une fiche nouvelle, modifiée ou réapparue. Les fiches inchangées ne
+ * passent jamais ici : elles sont traitées en masse (cf. executerIngestion).
+ */
+async function ecrireFiche(
+  ctx: ContexteTraitement,
   source: RappelConsoFiche,
   payload: Record<string, unknown>,
-): Promise<TraitementFiche> {
-  return db.transaction(async (tx) => {
-    const hash = hasherPayload(payload);
-    const maintenant = new Date();
+  hash: string,
+  connue: EtatConnu | undefined,
+): Promise<void> {
+  const { db, moteur, cache, maintenant, runId } = ctx;
 
-    const [existante] = await tx.select().from(fiche).where(eq(fiche.numeroFiche, source.numero_fiche)).limit(1);
+  // Les référentiels sont résolus hors transaction : ce sont des données de
+  // référence partagées, dont la création ne doit pas être annulée par
+  // l'échec d'une fiche particulière.
+  const categorieId = await resoudreCategorie(db, cache, source.categorie_produit);
+  const sousCategorieId = await resoudreSousCategorie(db, cache, categorieId, source.sous_categorie_produit);
+  const marqueId = resoudreMarque(moteur, source.marque_produit);
 
-    if (existante) {
-      const [dernierSnapshot] = await tx
-        .select({ contenuHash: ficheSnapshot.contenuHash })
-        .from(ficheSnapshot)
-        .where(eq(ficheSnapshot.ficheId, existante.id))
-        .orderBy(desc(ficheSnapshot.observeA))
-        .limit(1);
+  const etat = deriverEtatFiche(source, {
+    presenteDansSource: true,
+    categorieId,
+    sousCategorieId,
+    marqueId,
+    maintenant,
+    contenuHash: hash,
+  });
 
-      const hashInchange = dernierSnapshot?.contenuHash === hash;
-
-      // Hash inchangé et la fiche était déjà marquée présente : rien à
-      // recalculer, on ne touche que le marqueur d'observation (étape 3).
-      if (hashInchange && existante.presenteDansSource) {
-        await tx.update(fiche).set({ derniereObservation: maintenant }).where(eq(fiche.id, existante.id));
-        return { estNouvelle: false, estModifiee: false };
-      }
-
-      const categorieId = await resoudreCategorie(tx, source.categorie_produit);
-      const sousCategorieId = await resoudreSousCategorie(tx, categorieId, source.sous_categorie_produit);
-      const marqueId = await resoudreMarque(tx, source.marque_produit);
-      const etat = deriverEtatFiche(source, {
-        presenteDansSource: true,
-        categorieId,
-        sousCategorieId,
-        marqueId,
-        maintenant,
-      });
-
-      await tx.update(fiche).set({ ...etat, updatedAt: maintenant }).where(eq(fiche.id, existante.id));
-
-      if (!hashInchange) {
-        await tx.insert(ficheSnapshot).values({
-          ficheId: existante.id,
-          numeroVersion: source.numero_version,
-          contenuHash: hash,
-          payload,
-          ingestionRunId: runId,
-        });
-      }
-
-      await remplacerProduitsRappeles(tx, existante.id, source.identification_produits);
-      await remplacerEnseignes(tx, existante.id, source.distributeurs);
-      await remplacerRisques(tx, existante.id, source.risques_encourus);
-
-      return { estNouvelle: false, estModifiee: !hashInchange };
+  await db.transaction(async (tx) => {
+    let ficheId: number;
+    if (connue) {
+      await tx.update(fiche).set({ ...etat, updatedAt: maintenant }).where(eq(fiche.id, connue.id));
+      ficheId = connue.id;
+    } else {
+      const [creee] = await tx.insert(fiche).values(etat).returning({ id: fiche.id });
+      ficheId = creee!.id;
     }
 
-    // Étape 4 : nouvelle fiche.
-    const categorieId = await resoudreCategorie(tx, source.categorie_produit);
-    const sousCategorieId = await resoudreSousCategorie(tx, categorieId, source.sous_categorie_produit);
-    const marqueId = await resoudreMarque(tx, source.marque_produit);
-    const etat = deriverEtatFiche(source, {
-      presenteDansSource: true,
-      categorieId,
-      sousCategorieId,
-      marqueId,
-      maintenant,
-    });
+    const [snapshot] = await tx
+      .insert(ficheSnapshot)
+      .values({
+        ficheId,
+        numeroVersion: source.numero_version,
+        contenuHash: hash,
+        payload,
+        ingestionRunId: runId,
+      })
+      .returning({ id: ficheSnapshot.id });
 
-    const [creee] = await tx.insert(fiche).values(etat).returning({ id: fiche.id });
-    await tx.insert(ficheSnapshot).values({
-      ficheId: creee!.id,
-      numeroVersion: source.numero_version,
-      contenuHash: hash,
-      payload,
-      ingestionRunId: runId,
-    });
+    // Une fiche revenue *avec* un contenu modifié produit deux événements,
+    // ce qui est cohérent avec les compteurs du run (nbModifiees et
+    // nbReapparues s'incrémentent tous deux dans ce cas).
+    const types: Array<"creation" | "modification" | "reapparition"> = [];
+    if (!connue) types.push("creation");
+    else {
+      if (connue.contenuHash !== hash) types.push("modification");
+      if (!connue.presenteDansSource) types.push("reapparition");
+    }
 
-    await remplacerProduitsRappeles(tx, creee!.id, source.identification_produits);
-    await remplacerEnseignes(tx, creee!.id, source.distributeurs);
-    await remplacerRisques(tx, creee!.id, source.risques_encourus);
+    if (types.length > 0) {
+      await tx.insert(evenementFiche).values(
+        types.map((type) => ({
+          ficheId,
+          type,
+          ingestionRunId: runId,
+          snapshotId: snapshot!.id,
+          survenuA: maintenant,
+        })),
+      );
+    }
 
-    return { estNouvelle: true, estModifiee: false };
+    await remplacerProduitsRappeles(tx, ficheId, source.identification_produits);
+    await remplacerEnseignes(tx, moteur, ficheId, source.distributeurs);
+    await remplacerRisques(tx, moteur, ficheId, source.risques_encourus);
   });
 }
 
-// Étape 5 du plan : toute fiche connue en base, marquée présente, mais
-// absente du fichier de cette exécution. Jamais de DELETE (piège n°3).
-async function marquerFichesDisparues(db: Db, numerosFichesVus: ReadonlySet<string>, maintenant: Date): Promise<number> {
-  const presentesEnBase = await db
-    .select({ id: fiche.id, numeroFiche: fiche.numeroFiche, dateFinProcedure: fiche.dateFinProcedure, statut: fiche.statut })
-    .from(fiche)
-    .where(eq(fiche.presenteDansSource, true));
+// ------------------------------------------------------ opérations en masse
 
-  const disparues = presentesEnBase.filter((f) => !numerosFichesVus.has(f.numeroFiche));
-
-  for (const f of disparues) {
+async function marquerObservees(db: Db, ids: readonly number[], maintenant: Date): Promise<void> {
+  for (let i = 0; i < ids.length; i += TAILLE_LOT_MISE_A_JOUR) {
     await db
       .update(fiche)
-      .set({
-        presenteDansSource: false,
-        // Si la fiche avait déjà une date de fin résolue, sa disparition ne
-        // change rien à ce fait. Sinon, on ne peut plus savoir si elle
-        // s'est close silencieusement -> statut 'inconnu'.
-        statut: f.dateFinProcedure ? f.statut : "inconnu",
-        updatedAt: maintenant,
-      })
-      .where(eq(fiche.id, f.id));
+      .set({ derniereObservation: maintenant })
+      .where(inArray(fiche.id, ids.slice(i, i + TAILLE_LOT_MISE_A_JOUR)));
   }
-
-  return disparues.length;
 }
 
-// Point d'entrée : orchestre les étapes 1 à 7 de l'algorithme d'ingestion.
-export async function executerIngestion({ db, urlSource }: OptionsIngestion): Promise<ResultatIngestion> {
+// Piège n°3 : jamais de DELETE. Une fiche qui avait déjà une date de fin
+// conserve son statut (sa disparition n'infirme pas cette date) ; les autres
+// passent en 'inconnu' — on ne peut plus savoir si elles se sont closes.
+//
+// L'ensemble tient dans une transaction : l'état des fiches et les événements
+// correspondants ne doivent pas pouvoir diverger. Les événements de
+// disparition n'ont pas de snapshot associé — une absence n'a pas de contenu.
+async function marquerDisparues(
+  db: Db,
+  disparues: readonly EtatConnu[],
+  runId: number,
+  maintenant: Date,
+): Promise<void> {
+  if (disparues.length === 0) return;
+
+  const avecDateDeFin = disparues.filter((f) => f.aUneDateDeFin).map((f) => f.id);
+  const sansDateDeFin = disparues.filter((f) => !f.aUneDateDeFin).map((f) => f.id);
+
+  await db.transaction(async (tx) => {
+    for (const [ids, champs] of [
+      [avecDateDeFin, { presenteDansSource: false, updatedAt: maintenant }],
+      [sansDateDeFin, { presenteDansSource: false, statut: "inconnu" as const, updatedAt: maintenant }],
+    ] as const) {
+      for (let i = 0; i < ids.length; i += TAILLE_LOT_MISE_A_JOUR) {
+        await tx.update(fiche).set(champs).where(inArray(fiche.id, ids.slice(i, i + TAILLE_LOT_MISE_A_JOUR)));
+      }
+    }
+
+    for (let i = 0; i < disparues.length; i += TAILLE_LOT_MISE_A_JOUR) {
+      await tx.insert(evenementFiche).values(
+        disparues.slice(i, i + TAILLE_LOT_MISE_A_JOUR).map((f) => ({
+          ficheId: f.id,
+          type: "disparition" as const,
+          ingestionRunId: runId,
+          survenuA: maintenant,
+        })),
+      );
+    }
+  });
+}
+
+// Compteur dénormalisé, recalculé en fin de run plutôt que maintenu au fil de
+// l'eau : la table marque est petite et le calcul exact évite toute dérive.
+// Ne comptabilise que les fiches encore présentes dans la source.
+async function recalculerCompteursMarque(db: Db): Promise<void> {
+  await db.update(marque).set({
+    nbFiches: sql`(
+      SELECT count(*) FROM ${fiche}
+      WHERE ${fiche.marqueId} = ${marque.id} AND ${fiche.presenteDansSource}
+    )`,
+  });
+}
+
+// ------------------------------------------------------------ orchestration
+
+export async function executerIngestion({ db, pool, urlSource }: OptionsIngestion): Promise<ResultatIngestion> {
+  const verrou = await acquerirVerrou(pool);
+  if (!verrou) {
+    throw new Error("Une ingestion est déjà en cours (verrou consultatif non obtenu)");
+  }
+
   const [run] = await db.insert(ingestionRun).values({ demarreA: new Date() }).returning({ id: ingestionRun.id });
   const runId = run!.id;
 
   let nbNouvelles = 0;
   let nbModifiees = 0;
   let nbDisparues = 0;
+  let nbReapparues = 0;
+  let nbErreurs = 0;
 
   try {
     const brut = await telechargerFichierSource(urlSource);
-    const donnees = JSON.parse(brut.toString("utf8"));
-    const resultats = analyserFichesSource(donnees);
+    const donnees: unknown = JSON.parse(brut.toString("utf8"));
 
-    const numerosFichesVus = new Set<string>();
+    const [connues, moteur] = await Promise.all([
+      db
+        .select({
+          id: fiche.id,
+          numeroFiche: fiche.numeroFiche,
+          contenuHash: fiche.contenuHash,
+          presenteDansSource: fiche.presenteDansSource,
+          aUneDateDeFin: sql<boolean>`${fiche.dateFinProcedure} IS NOT NULL`,
+        })
+        .from(fiche),
+      chargerMoteurAlias(db),
+    ]);
 
-    for (const resultat of resultats) {
+    const parNumeroFiche = new Map<string, EtatConnu>(connues.map((f) => [f.numeroFiche, f]));
+    const cache: CacheReferentiel = { categories: new Map(), sousCategories: new Map() };
+    const maintenant = new Date();
+    const ctx: ContexteTraitement = { db, runId, moteur, cache, maintenant };
+
+    const vues = new Set<string>();
+    const inchangees: number[] = [];
+    const champsInconnus = new Set<string>();
+    const champsDisparus = new Set<string>();
+    let nbFiches = 0;
+
+    for (const resultat of analyserFichesSource(donnees)) {
+      nbFiches++;
+
       if (!resultat.fiche) {
-        // Piège n°6 : une fiche qui échoue la validation Zod est journalisée
-        // (le payload brut reste malgré tout disponible dans `resultat`)
-        // mais n'interrompt jamais le run.
-        console.warn(`[ingestion] fiche invalide ignorée (id=${resultat.payload["id"]}) : ${resultat.erreur}`);
+        // Piège n°6 : une fiche invalide est écartée, jamais bloquante. Son
+        // payload brut reste consultable dans le fichier source d'origine.
+        nbErreurs++;
+        console.warn(`[ingestion] fiche invalide écartée (id=${resultat.payload["id"]}) : ${resultat.erreur}`);
         continue;
       }
-      if (resultat.derive.champsInconnus.length > 0 || resultat.derive.champsDisparus.length > 0) {
-        console.warn(
-          `[ingestion] dérive de schéma détectée sur ${resultat.fiche.numero_fiche} — inconnus: ${resultat.derive.champsInconnus.join(", ")}, disparus: ${resultat.derive.champsDisparus.join(", ")}`,
-        );
+
+      // La dérive est agrégée sur le run et non journalisée par fiche : un
+      // champ ajouté par la source produisait 18 276 lignes identiques.
+      for (const champ of resultat.derive.champsInconnus) champsInconnus.add(champ);
+      for (const champ of resultat.derive.champsDisparus) champsDisparus.add(champ);
+
+      const source = resultat.fiche;
+      vues.add(source.numero_fiche);
+
+      const hash = hasherPayload(resultat.payload);
+      const connue = parNumeroFiche.get(source.numero_fiche);
+
+      // Chemin rapide : contenu identique et fiche déjà présente. Aucune
+      // requête ici — l'observation est enregistrée en masse en fin de run.
+      if (connue && connue.contenuHash === hash && connue.presenteDansSource) {
+        inchangees.push(connue.id);
+        continue;
       }
 
-      numerosFichesVus.add(resultat.fiche.numero_fiche);
-      const { estNouvelle, estModifiee } = await traiterFiche(db, runId, resultat.fiche, resultat.payload);
-      if (estNouvelle) nbNouvelles++;
-      if (estModifiee) nbModifiees++;
+      try {
+        await ecrireFiche(ctx, source, resultat.payload, hash, connue);
+        if (!connue) nbNouvelles++;
+        else {
+          if (connue.contenuHash !== hash) nbModifiees++;
+          // Une réapparition est un événement au même titre qu'une
+          // disparition : elle est comptée et laisse un snapshot daté.
+          if (!connue.presenteDansSource) nbReapparues++;
+        }
+      } catch (erreur) {
+        // P0-3 : une fiche en échec ne doit pas emporter le run entier.
+        nbErreurs++;
+        console.error(`[ingestion] échec sur la fiche ${source.numero_fiche} :`, erreur);
+      }
     }
 
-    nbDisparues = await marquerFichesDisparues(db, numerosFichesVus, new Date());
+    if (nbErreurs >= SEUIL_ECHEC_ABSOLU && nbErreurs / nbFiches > SEUIL_ECHEC_RATIO) {
+      throw new Error(
+        `Trop de fiches en échec (${nbErreurs}/${nbFiches}) : problème systémique probable, run interrompu`,
+      );
+    }
+
+    await marquerObservees(db, inchangees, maintenant);
+
+    const disparues = connues.filter((f) => f.presenteDansSource && !vues.has(f.numeroFiche));
+    await marquerDisparues(db, disparues, runId, maintenant);
+    nbDisparues = disparues.length;
+
+    await viderFileTriage(db, moteur);
+    await recalculerCompteursMarque(db);
+
+    if (champsInconnus.size > 0 || champsDisparus.size > 0) {
+      console.warn(
+        `[ingestion] dérive de schéma — inconnus: [${[...champsInconnus].join(", ")}], disparus: [${[...champsDisparus].join(", ")}]`,
+      );
+    }
 
     await db
       .update(ingestionRun)
-      .set({ termineA: new Date(), statut: "succes", nbNouvelles, nbModifiees, nbDisparues })
+      .set({
+        termineA: new Date(),
+        statut: "succes",
+        nbNouvelles,
+        nbModifiees,
+        nbDisparues,
+        nbReapparues,
+        nbErreurs,
+        champsInconnus: champsInconnus.size > 0 ? [...champsInconnus] : null,
+        champsDisparus: champsDisparus.size > 0 ? [...champsDisparus] : null,
+      })
       .where(eq(ingestionRun.id, runId));
   } catch (erreur) {
-    await db
-      .update(ingestionRun)
-      .set({ termineA: new Date(), statut: "echec", nbNouvelles, nbModifiees, nbDisparues })
-      .where(eq(ingestionRun.id, runId));
+    // Cette mise à jour peut échouer à son tour (base injoignable, par
+    // exemple) : on ne doit jamais laisser cet échec masquer la cause réelle.
+    try {
+      await db
+        .update(ingestionRun)
+        .set({
+          termineA: new Date(),
+          statut: "echec",
+          nbNouvelles,
+          nbModifiees,
+          nbDisparues,
+          nbReapparues,
+          nbErreurs,
+          erreur: erreur instanceof Error ? `${erreur.message}\n${erreur.stack ?? ""}`.trim() : String(erreur),
+        })
+        .where(eq(ingestionRun.id, runId));
+    } catch (erreurSecondaire) {
+      console.error("[ingestion] impossible d'enregistrer l'échec du run :", erreurSecondaire);
+    }
     throw erreur;
+  } finally {
+    await libererVerrou(verrou);
   }
 
-  return { runId, nbNouvelles, nbModifiees, nbDisparues };
+  return { runId, nbNouvelles, nbModifiees, nbDisparues, nbReapparues, nbErreurs };
 }

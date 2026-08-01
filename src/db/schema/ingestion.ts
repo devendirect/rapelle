@@ -1,3 +1,4 @@
+import { desc } from "drizzle-orm";
 import {
   bigserial,
   char,
@@ -7,6 +8,7 @@ import {
   pgEnum,
   pgTable,
   serial,
+  text,
   timestamp,
 } from "drizzle-orm/pg-core";
 import { fiche } from "./fiche";
@@ -20,7 +22,16 @@ export const ingestionRun = pgTable("ingestion_run", {
   nbNouvelles: integer("nb_nouvelles").notNull().default(0),
   nbModifiees: integer("nb_modifiees").notNull().default(0),
   nbDisparues: integer("nb_disparues").notNull().default(0),
+  // Une fiche réapparue est un événement au même titre qu'une disparition.
+  nbReapparues: integer("nb_reapparues").notNull().default(0),
+  // Fiches écartées (validation ou insertion) sans interrompre le run.
+  nbErreurs: integer("nb_erreurs").notNull().default(0),
   statut: ingestionStatut("statut").notNull().default("en_cours"),
+  // Cause de l'échec : sans ça, un run en erreur n'est pas diagnosticable.
+  erreur: text("erreur"),
+  // Dérive de schéma agrégée sur le run (et non journalisée par fiche).
+  champsInconnus: text("champs_inconnus").array(),
+  champsDisparus: text("champs_disparus").array(),
 });
 
 // APPEND-ONLY : aucun UPDATE ni DELETE au niveau applicatif. C'est l'actif
@@ -43,5 +54,9 @@ export const ficheSnapshot = pgTable(
       .notNull()
       .references(() => ingestionRun.id),
   },
-  (table) => [index("fiche_snapshot_fiche_id_observe_a_idx").on(table.ficheId, table.observeA)],
+  // Ordonner par `id` (bigserial, strictement monotone) et non par `observe_a` :
+  // ce dernier vaut now(), c'est-à-dire l'horodatage de début de transaction,
+  // que deux snapshots peuvent partager — l'ordre deviendrait indéterminé sur
+  // la table qui constitue l'actif principal du projet.
+  (table) => [index("fiche_snapshot_fiche_id_id_idx").on(table.ficheId, desc(table.id))],
 );

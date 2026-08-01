@@ -1,5 +1,6 @@
 import {
   boolean,
+  char,
   date,
   index,
   integer,
@@ -35,6 +36,11 @@ export const fiche = pgTable(
     numeroFiche: varchar("numero_fiche", { length: 32 }).notNull().unique(),
     sourceId: integer("source_id").notNull().unique(),
     rappelGuid: varchar("rappel_guid", { length: 64 }).notNull().unique(),
+
+    // Hash du dernier payload observé, dupliqué depuis le snapshot le plus
+    // récent (écrits dans la même transaction). Permet de détecter en une
+    // seule requête, pour l'ensemble des fiches, celles qui n'ont pas changé.
+    contenuHash: char("contenu_hash", { length: 64 }).notNull(),
 
     statut: ficheStatut("statut").notNull().default("inconnu"),
     datePublication: timestamp("date_publication", { withTimezone: true }).notNull(),

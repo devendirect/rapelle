@@ -48,6 +48,7 @@ const CONTEXTE_BASE = {
   sousCategorieId: 2,
   marqueId: null,
   maintenant: new Date("2026-08-01T00:00:00Z"),
+  contenuHash: "a".repeat(64),
 };
 
 describe("deriverEtatFiche", () => {

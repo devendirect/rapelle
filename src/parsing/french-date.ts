@@ -1,3 +1,5 @@
+import { formaterDateIso } from "./date-iso";
+
 // Parsing de dates en français, utilisé en repli par le résolveur de statut
 // (piège n°2) sur des champs texte libre. Deux formats réels observés :
 // numérique ("16/07/2026") et en toutes lettres, avec jour de semaine
@@ -31,9 +33,10 @@ const JOURS_SEMAINE_FR = new Set([
   "dimanche",
 ]);
 
+// La validation calendaire est déléguée : "31 février" doit être rejeté,
+// pas assemblé en "2026-02-31" que PostgreSQL refuserait à l'insertion.
 function formaterIso(annee: number, mois: number, jour: number): string | null {
-  if (jour < 1 || jour > 31 || mois < 1 || mois > 12) return null;
-  return `${annee}-${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
+  return formaterDateIso(annee, mois, jour);
 }
 
 // "16/07/2026" ou "16/07/26" -> "2026-07-16"

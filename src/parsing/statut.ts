@@ -15,6 +15,8 @@ export interface EntreeResolutionStatut {
   texteLibreFallback: string | null;
   /** Présente dans le fichier source lors de cette exécution (piège n°3). */
   presenteDansSource: boolean;
+  /** Date du jour au format ISO (YYYY-MM-DD), pour situer la date de fin. */
+  dateObservation: string;
 }
 
 export interface ResultatStatut {
@@ -42,10 +44,20 @@ function extraireMentionFinProcedure(texte: string): MentionExtraite {
   return date ? { type: "date", valeur: date } : null;
 }
 
+// Une date de fin annoncée ne signifie pas que la procédure est terminée :
+// elle peut être dans le futur (237 fiches du fichier au 2026-08-01).
+// Comparaison stricte — on n'affiche `close` qu'une fois le jour révolu :
+// présenter comme terminé un rappel encore actif est l'erreur qu'un service
+// d'alerte grand public ne doit pas commettre. Les deux dates sont au format
+// ISO, dont l'ordre lexicographique coïncide avec l'ordre chronologique.
+function statutSelonDateFin(dateFin: string, dateObservation: string): Statut {
+  return dateFin < dateObservation ? "close" : "en_cours";
+}
+
 export function resoudreStatut(entree: EntreeResolutionStatut): ResultatStatut {
   if (entree.dateFinProcedureStructuree) {
     return {
-      statut: "close",
+      statut: statutSelonDateFin(entree.dateFinProcedureStructuree, entree.dateObservation),
       dateFinProcedure: entree.dateFinProcedureStructuree,
       resolueDe: "champ_structure",
     };
@@ -54,7 +66,11 @@ export function resoudreStatut(entree: EntreeResolutionStatut): ResultatStatut {
   if (entree.texteLibreFallback) {
     const mention = extraireMentionFinProcedure(entree.texteLibreFallback);
     if (mention?.type === "date") {
-      return { statut: "close", dateFinProcedure: mention.valeur, resolueDe: "texte_libre" };
+      return {
+        statut: statutSelonDateFin(mention.valeur, entree.dateObservation),
+        dateFinProcedure: mention.valeur,
+        resolueDe: "texte_libre",
+      };
     }
     if (mention?.type === "absence_explicite") {
       return { statut: "en_cours", dateFinProcedure: null, resolueDe: "absente" };

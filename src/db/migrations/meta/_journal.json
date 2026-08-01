@@ -8,6 +8,20 @@
       "when": 1785579996495,
       "tag": "0000_workable_patriot",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1785583933936,
+      "tag": "0001_curious_arachne",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785586327053,
+      "tag": "0002_orange_frightful_four",
+      "breakpoints": true
     }
   ]
 }

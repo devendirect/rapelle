@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { triage } from "../db/schema";
+import { enseigne, enseigneAlias, marqueAlias, risqueAlias, triage } from "../db/schema";
 
 export type TypeAxe = "marque" | "enseigne" | "risque";
 
@@ -8,16 +8,113 @@ export function normaliserValeur(valeur: string): string {
   return valeur.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+// Motifs de rattachement par inclusion, appliqués aux enseignes uniquement et
+// seulement après échec de l'alias exact. Mesuré sur le fichier réel : 77,4 %
+// des valeurs distributeur distinctes n'apparaissent qu'une fois, parce que le
+// champ contient des points de vente ("e.leclerc dieppe", "magasin cora à
+// dorlisheim") et non des enseignes. L'alias exact plafonne à ~56 % même avec
+// 1 000 entrées ; l'inclusion capture cette traîne.
+//
+// Liste volontairement conservatrice : sont exclus les noms trop courts ou
+// ambigus qui produiraient des faux positifs (ex. "match", "fresh", "u").
+// Chaque motif pointe vers un slug d'enseigne, résolu au chargement.
+const MOTIFS_INCLUSION_ENSEIGNE: ReadonlyArray<readonly [motif: string, slugEnseigne: string]> = [
+  ["leclerc", "leclerc"],
+  ["intermarche", "intermarche"],
+  ["intermarché", "intermarche"],
+  ["carrefour", "carrefour"],
+  ["auchan", "auchan"],
+  ["casino", "casino"],
+  ["monoprix", "monoprix"],
+  ["franprix", "franprix"],
+  ["biocoop", "biocoop"],
+  ["picard", "picard"],
+  ["lidl", "lidl"],
+  ["aldi", "aldi"],
+  ["netto", "netto"],
+  ["cora", "cora"],
+  ["grand frais", "grand-frais"],
+  ["super u", "systeme-u"],
+  ["systeme u", "systeme-u"],
+  ["système u", "systeme-u"],
+  ["magasins u", "systeme-u"],
+  ["hyper u", "systeme-u"],
+  ["u express", "systeme-u"],
+];
+
+export interface MoteurAlias {
+  marques: Map<string, number>;
+  enseignes: Map<string, number>;
+  risques: Map<string, number>;
+  /** Motifs d'inclusion résolus vers un identifiant d'enseigne existant. */
+  motifsEnseigne: ReadonlyArray<readonly [string, number]>;
+  /** Valeurs non résolues, accumulées puis écrites en une fois (cf. viderFileTriage). */
+  fileTriage: Map<string, number>;
+}
+
+// Les tables d'alias sont petites par construction (elles ne grossissent que
+// par curation manuelle), donc entièrement chargeables en mémoire. Cela
+// supprime ~90 000 requêtes par run complet.
+export async function chargerMoteurAlias(db: Db): Promise<MoteurAlias> {
+  const [marques, enseignes, risques, enseignesConnues] = await Promise.all([
+    db.select().from(marqueAlias),
+    db.select().from(enseigneAlias),
+    db.select().from(risqueAlias),
+    db.select({ id: enseigne.id, slug: enseigne.slug }).from(enseigne),
+  ]);
+
+  const parSlug = new Map(enseignesConnues.map((e) => [e.slug, e.id]));
+  const motifsEnseigne: Array<readonly [string, number]> = [];
+  for (const [motif, slug] of MOTIFS_INCLUSION_ENSEIGNE) {
+    const id = parSlug.get(slug);
+    // Un motif dont l'enseigne n'a pas été seedée est simplement ignoré.
+    if (id !== undefined) motifsEnseigne.push([motif, id]);
+  }
+
+  return {
+    marques: new Map(marques.map((a) => [a.valeurBrute, a.marqueId])),
+    enseignes: new Map(enseignes.map((a) => [a.valeurBrute, a.enseigneId])),
+    risques: new Map(risques.map((a) => [a.valeurBrute, a.risqueId])),
+    motifsEnseigne,
+    fileTriage: new Map(),
+  };
+}
+
 // Piège n°5 — règle critique : une valeur brute inconnue ne crée jamais
-// d'entité automatiquement (sinon : 6 182 pages marque, 8 643 pages
-// enseigne). Elle est comptabilisée en file de triage pour résolution
-// manuelle. `valeurBrute` est supposée déjà normalisée par l'appelant.
-export async function enregistrerTriage(db: Db, typeAxe: TypeAxe, valeurBrute: string): Promise<void> {
-  await db
-    .insert(triage)
-    .values({ valeurBrute, typeAxe, nbOccurrences: 1 })
-    .onConflictDoUpdate({
-      target: [triage.valeurBrute, triage.typeAxe],
-      set: { nbOccurrences: sql`${triage.nbOccurrences} + 1`, vuA: sql`now()` },
-    });
+// d'entité automatiquement. Elle est comptabilisée pour résolution manuelle.
+export function noterTriage(moteur: MoteurAlias, typeAxe: TypeAxe, valeurBrute: string): void {
+  const cle = `${typeAxe}\n${valeurBrute}`;
+  moteur.fileTriage.set(cle, (moteur.fileTriage.get(cle) ?? 0) + 1);
+}
+
+const TAILLE_LOT_TRIAGE = 500;
+
+// Écrit la file accumulée en une passe groupée, plutôt qu'un upsert par
+// occurrence pendant la boucle d'ingestion (~20 000 au premier run).
+export async function viderFileTriage(db: Db, moteur: MoteurAlias): Promise<void> {
+  const entrees = [...moteur.fileTriage.entries()].map(([cle, nb]) => {
+    const separateur = cle.indexOf("\n");
+    return {
+      typeAxe: cle.slice(0, separateur) as TypeAxe,
+      valeurBrute: cle.slice(separateur + 1),
+      nbOccurrences: nb,
+    };
+  });
+
+  for (let i = 0; i < entrees.length; i += TAILLE_LOT_TRIAGE) {
+    await db
+      .insert(triage)
+      .values(entrees.slice(i, i + TAILLE_LOT_TRIAGE))
+      .onConflictDoUpdate({
+        target: [triage.valeurBrute, triage.typeAxe],
+        set: {
+          // `excluded` porte la valeur qu'on a tenté d'insérer : on cumule
+          // les occurrences de ce run avec celles déjà enregistrées.
+          nbOccurrences: sql`${triage.nbOccurrences} + excluded.nb_occurrences`,
+          vuA: sql`now()`,
+        },
+      });
+  }
+
+  moteur.fileTriage.clear();
 }

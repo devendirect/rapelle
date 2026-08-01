@@ -1,4 +1,4 @@
-import { integer, pgTable, primaryKey, serial, varchar } from "drizzle-orm/pg-core";
+import { integer, pgTable, primaryKey, serial, text, varchar } from "drizzle-orm/pg-core";
 import { fiche } from "./fiche";
 
 export const risque = pgTable("risque", {
@@ -10,7 +10,8 @@ export const risque = pgTable("risque", {
 
 // Une valeur brute inconnue ne crée jamais d'entité — elle part en triage.
 export const risqueAlias = pgTable("risque_alias", {
-  valeurBrute: varchar("valeur_brute", { length: 255 }).primaryKey(),
+  // `text` : valeur issue d'un champ libre, aucune longueur garantie (P2-6).
+  valeurBrute: text("valeur_brute").primaryKey(),
   risqueId: integer("risque_id")
     .notNull()
     .references(() => risque.id),

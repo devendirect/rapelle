@@ -5,4 +5,5 @@ export * from "./produit";
 export * from "./enseigne";
 export * from "./risque";
 export * from "./ingestion";
+export * from "./evenement";
 export * from "./triage";

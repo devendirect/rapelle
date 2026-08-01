@@ -8,7 +8,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev:ingest": "tsx src/ingest/cli.ts",
-    "ingest": "node --env-file=.env dist/ingest/cli.js",
+    "ingest": "node dist/ingest/cli.js",
+    "seed": "tsx src/seed/cli.ts",
+    "triage:list": "tsx src/triage/cli.ts list",
+    "triage:assign": "tsx src/triage/cli.ts assign",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
