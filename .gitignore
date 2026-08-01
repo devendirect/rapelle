@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+*.log
+
+# fichier source téléchargé localement (44 Mo, jamais commité)
+*.json.gz
+/tmp/
+
+# sauvegardes locales
+/backups/

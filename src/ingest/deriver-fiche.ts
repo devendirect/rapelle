@@ -1,0 +1,106 @@
+import { resoudreStatut, type ResolutionStatutDe, type Statut } from "../parsing/statut";
+import type { RappelConsoFiche } from "../source/schema";
+
+export interface ContexteDerivation {
+  presenteDansSource: boolean;
+  categorieId: number;
+  sousCategorieId: number;
+  marqueId: number | null;
+  maintenant: Date;
+}
+
+export interface EtatFicheDerive {
+  numeroFiche: string;
+  sourceId: number;
+  rappelGuid: string;
+  statut: Statut;
+  datePublication: Date;
+  dateFinProcedure: string | null;
+  dateFinProcedureResolueDe: ResolutionStatutDe;
+  natureJuridiqueRappel: string | null;
+  categorieId: number;
+  sousCategorieId: number;
+  marqueId: number | null;
+  libelle: string;
+  modelesOuReferences: string | null;
+  motifRappel: string | null;
+  conditionnements: string | null;
+  dateDebutCommercialisation: string | null;
+  dateFinCommercialisation: string | null;
+  temperatureConservation: string | null;
+  marqueSalubrite: string | null;
+  informationsComplementaires: string | null;
+  zoneGeographiqueTexte: string | null;
+  preconisationsSanitaires: string | null;
+  descriptionComplementaireRisque: string | null;
+  conduitesATenirParLeConsommateur: string | null;
+  numeroContact: string | null;
+  modalitesDeCompensation: string | null;
+  informationsComplementairesPubliques: string | null;
+  liensImages: string[] | null;
+  lienListeProduits: string | null;
+  lienListeDistributeurs: string | null;
+  lienAffichettePdf: string;
+  lienFicheRappel: string;
+  presenteDansSource: boolean;
+  derniereObservation: Date;
+}
+
+// liens_vers_les_images est une chaîne source unique, potentiellement
+// multi-URL séparée par '|' — jamais un tableau JSON malgré le nom.
+function decouperLiensImages(valeur: string | null): string[] | null {
+  if (!valeur) return null;
+  const liens = valeur
+    .split("|")
+    .map((lien) => lien.trim())
+    .filter((lien) => lien.length > 0);
+  return liens.length > 0 ? liens : null;
+}
+
+// Fonction pure : traduit une fiche source validée + son contexte de
+// résolution (référentiels déjà résolus) en état complet de la table
+// `fiche`. Ne touche pas la base — testable indépendamment.
+export function deriverEtatFiche(source: RappelConsoFiche, contexte: ContexteDerivation): EtatFicheDerive {
+  const { statut, dateFinProcedure, resolueDe } = resoudreStatut({
+    dateFinProcedureStructuree: source.date_de_fin_de_la_procedure_de_rappel,
+    texteLibreFallback: source.informations_complementaires_publiques,
+    presenteDansSource: contexte.presenteDansSource,
+  });
+
+  return {
+    numeroFiche: source.numero_fiche,
+    sourceId: source.id,
+    rappelGuid: source.rappel_guid,
+    statut,
+    datePublication: new Date(source.date_publication),
+    dateFinProcedure,
+    dateFinProcedureResolueDe: resolueDe,
+    natureJuridiqueRappel: source.nature_juridique_rappel,
+    categorieId: contexte.categorieId,
+    sousCategorieId: contexte.sousCategorieId,
+    marqueId: contexte.marqueId,
+    libelle: source.libelle,
+    modelesOuReferences: source.modeles_ou_references,
+    motifRappel: source.motif_rappel,
+    conditionnements: source.conditionnements,
+    dateDebutCommercialisation: source.date_debut_commercialisation,
+    dateFinCommercialisation: source.date_date_fin_commercialisation,
+    temperatureConservation: source.temperature_conservation,
+    marqueSalubrite: source.marque_salubrite,
+    informationsComplementaires: source.informations_complementaires,
+    zoneGeographiqueTexte: source.zone_geographique_de_vente,
+    preconisationsSanitaires: source.preconisations_sanitaires,
+    descriptionComplementaireRisque: source.description_complementaire_risque,
+    conduitesATenirParLeConsommateur: source.conduites_a_tenir_par_le_consommateur,
+    numeroContact: source.numero_contact,
+    modalitesDeCompensation: source.modalites_de_compensation,
+    informationsComplementairesPubliques: source.informations_complementaires_publiques,
+    liensImages: decouperLiensImages(source.liens_vers_les_images),
+    lienListeProduits: source.lien_vers_la_liste_des_produits,
+    lienListeDistributeurs: source.lien_vers_la_liste_des_distributeurs,
+    lienAffichettePdf: source.lien_vers_affichette_pdf,
+    lienFicheRappel: source.lien_vers_la_fiche_rappel,
+    presenteDansSource: contexte.presenteDansSource,
+    derniereObservation: contexte.maintenant,
+  };
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Déclenche la sauvegarde RappelConso quotidiennement
+
+[Timer]
+# Avant l'ingestion (06:00) pour toujours avoir un dump antérieur au run du jour.
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

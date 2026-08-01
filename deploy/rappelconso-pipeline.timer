@@ -1,0 +1,12 @@
+[Unit]
+Description=Déclenche l'ingestion RappelConso quotidiennement
+
+[Timer]
+# La source est mise à jour quotidiennement ; 06:00 UTC laisse une marge
+# après une éventuelle publication de nuit côté DGCCRF.
+OnCalendar=*-*-* 06:00:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

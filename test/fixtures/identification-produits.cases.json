@@ -1,0 +1,36 @@
+{
+  "quadrupletRegulier": {
+    "numeroFiche": "exemple-brief",
+    "tokens": ["3701002416628", "5175n", "date de durabilité minimale", "2026-09-12"]
+  },
+  "multiBlocAvecPipeStandalone": {
+    "numeroFiche": "2021-03-0004",
+    "tokens": [
+      "l0237",
+      "date limite de consommation",
+      "2020-11-12",
+      "|",
+      "l0240",
+      "date limite de consommation",
+      "2020-11-15",
+      "|",
+      "l0244",
+      "date limite de consommation",
+      "2020-11-19"
+    ]
+  },
+  "codeFictifInvalide": {
+    "numeroFiche": "2021-03-0002",
+    "tokens": ["20200412", "non concerné"]
+  },
+  "texteDescriptifPurSansCode": {
+    "numeroFiche": "a12/0043/18",
+    "tokens": ["vehicles manufactured between 5/4/2016 and 24/8/2017"]
+  },
+  "blocIrregulierMultiligne": {
+    "numeroFiche": "irregulier-multiligne",
+    "tokens": [
+      "2008: manufactured between 2/10/2017 and 20/11/2017\n208: manufactured between 4/10/2017 and 27/11/2017"
+    ]
+  }
+}

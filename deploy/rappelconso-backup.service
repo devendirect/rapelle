@@ -1,0 +1,10 @@
+[Unit]
+Description=Sauvegarde quotidienne de la base RappelConso
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=rappelconso
+WorkingDirectory=/opt/rappelconso-pipeline
+EnvironmentFile=/opt/rappelconso-pipeline/.env
+ExecStart=/opt/rappelconso-pipeline/scripts/backup.sh
