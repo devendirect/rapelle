@@ -1,0 +1,24 @@
+---
+// Pages numérotées : première, voisines de la page courante, dernière.
+interface Props {
+  page: number;
+  pages: number;
+  /** Adresse d'une page donnée. */
+  lien: (page: number) => string;
+}
+const { page, pages, lien } = Astro.props;
+const visibles = [...new Set([1, page - 1, page, page + 1, pages])].filter((p) => p >= 1 && p <= pages).sort((a, b) => a - b);
+---
+{pages > 1 && (
+  <nav class="pagination num" aria-label="Pages">
+    {page > 1 && <a href={lien(page - 1)}>Précédente</a>}
+    {visibles.map((p, i) => (
+      <>
+        {i > 0 && p - (visibles[i - 1] ?? p) > 1 && <span class="vide">…</span>}
+        <a href={lien(p)} aria-current={p === page ? "page" : undefined}>{p}</a>
+      </>
+    ))}
+    {page < pages && <a href={lien(page + 1)}>Suivante</a>}
+    <span class="total">Page {page} sur {pages}</span>
+  </nav>
+)}

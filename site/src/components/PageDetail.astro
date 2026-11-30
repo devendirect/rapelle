@@ -1,0 +1,45 @@
+---
+// Gabarit des pages de détail (catégorie, risque, marque, enseigne) : chiffres
+// à gauche, rappels en cours à droite avec un onglet vers tous les rappels.
+import { nombre } from "../lib/format.ts";
+import { listeRappels, type Filtres } from "../lib/requetes.ts";
+import LigneRappel from "./LigneRappel.astro";
+
+interface Props {
+  /** Filtre qui définit la page (ex. { risque: "salmonella" }). */
+  filtre: Partial<Filtres>;
+  /** Paramètres d'adresse équivalents pour la liste complète. */
+  params: Record<string, string>;
+  titreListe?: string;
+  sansMarque?: boolean;
+  periode?: Filtres["periode"];
+}
+const { filtre, params, titreListe = "Rappels en cours", sansMarque = false, periode = "tout" } = Astro.props;
+const base: Filtres = { statut: "en_cours", periode, tri: "recent", page: 1, ...filtre };
+const resultat = await listeRappels(base);
+const enCours = resultat.statuts.en_cours;
+const tous = resultat.statuts.tous;
+const lien = (statut: string) => `/rappels?${new URLSearchParams({ ...params, statut, periode })}`;
+---
+<div class="deux large">
+  <section class="rubrique" aria-label="En chiffres">
+    <slot />
+  </section>
+  <section class="rubrique lignes" aria-labelledby="t-liste">
+    <div class="entete">
+      <h2 id="t-liste">{titreListe}</h2>
+      <nav class="onglets-l" aria-label="Statut">
+        <a href={lien("en_cours")} aria-current="page">En cours ({nombre(enCours)})</a>
+        <a href={lien("tous")}>Tous ({nombre(tous)})</a>
+      </nav>
+    </div>
+    {resultat.rappels.length > 0
+      ? resultat.rappels.slice(0, 9).map((r) => <LigneRappel rappel={r} sansMarque={sansMarque} />)
+      : <p class="compte">Aucun rappel en cours. <a href={lien("tous")}>Voir les rappels clos</a></p>}
+    {enCours > 9 && <a class="plus-lien" href={lien("en_cours")}>Voir les {nombre(enCours)} rappels en cours</a>}
+  </section>
+</div>
+
+<style is:global>
+  .plus-lien { margin-top: 8px; font-weight: 600; }
+</style>

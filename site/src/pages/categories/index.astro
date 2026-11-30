@@ -1,0 +1,68 @@
+---
+import Base from "../../layouts/Base.astro";
+import { nombre, nomCategorie, nomSousCategorie } from "../../lib/format.ts";
+import { categories, sousCategories } from "../../lib/requetes.ts";
+
+const [liste, alim] = await Promise.all([categories(), sousCategories("alimentation")]);
+const total = liste.reduce((t, c) => t + c.n, 0);
+const enCours = liste.reduce((t, c) => t + c.enCours, 0);
+const max = Math.max(1, ...liste.map((c) => c.n));
+const maxAlim = Math.max(1, ...alim.map((c) => c.n));
+---
+<Base titre="Catégories" rubrique="categories" description="Les rappels de produits par catégorie, sur les 12 derniers mois, et combien sont encore en cours.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Catégories</p>
+      <h1>Catégories</h1>
+      <p class="sous">Rappels publiés ces 12 derniers mois, et combien sont encore en cours.</p>
+    </div>
+  </div>
+  <div class="deux egal">
+    <section class="rubrique" aria-labelledby="t-c">
+      <div class="entete-r">
+        <h2 id="t-c">Toutes les catégories</h2>
+        <span class="legende-b"><i class="l-tot"></i>Publiés <i class="l-ec"></i>Encore en cours</span>
+      </div>
+      <ul class="cats num">
+        {liste.map((c) => (
+          <li>
+            <a href={`/categories/${c.slug}`}>
+              <span class="nom">{nomCategorie(c.slug)}</span>
+              <span class="n">{nombre(c.n)}</span>
+              <span class="ec">{nombre(c.enCours)} en cours</span>
+              <span class="barre2" aria-hidden="true"><i style={`width:${Math.max(1, Math.round((c.n * 100) / max))}%`}></i><b style={`width:${Math.max(1, Math.round((c.enCours * 100) / max))}%`}></b></span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p class="note">{nombre(total)} rappels au total, dont {nombre(enCours)} encore en cours. Les rappels de véhicules n'ont presque jamais de date de fin : ils restent « en cours ».</p>
+    </section>
+    <section class="rubrique" aria-labelledby="t-a">
+      <h2 id="t-a">Dans l'alimentation</h2>
+      <ul class="repartition num">
+        {alim.slice(0, 11).map((s) => (
+          <li><a href={`/rappels?categorie=alimentation&type=${s.slug}`}><span>{nomSousCategorie(s.nom)}</span><span class="n">{nombre(s.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((s.n * 100) / maxAlim))}%`}></i></span></a></li>
+        ))}
+      </ul>
+      <p class="note">Types de produits les plus fréquents, sur 12 mois.</p>
+    </section>
+  </div>
+</Base>
+
+<style is:global>
+  .entete-r { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .entete-r h2 { margin: 0; }
+  .legende-b { font-size: 12px; color: var(--second); display: inline-flex; align-items: center; gap: 6px; }
+  .legende-b i { display: inline-block; width: 12px; height: 6px; border-radius: 2px; }
+  .l-tot { background: var(--tint-filet); } .l-ec { background: var(--main); }
+  .cats { list-style: none; margin: 0; padding: 0; }
+  .cats a { display: grid; grid-template-columns: 1fr auto 110px; gap: 2px 12px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--texte); }
+  .cats li:first-child a { border-top: 0; }
+  .cats a:hover { background: var(--tint); }
+  .cats .nom { color: var(--main); font-weight: 600; }
+  .cats .n { color: var(--encre); font-weight: 700; }
+  .cats .ec { font-size: 12px; color: var(--ocre); text-align: right; }
+  .barre2 { grid-column: 1 / -1; position: relative; height: 6px; background: var(--fond); border-radius: 3px; overflow: hidden; }
+  .barre2 i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tint-filet); }
+  .barre2 b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--main); }
+</style>

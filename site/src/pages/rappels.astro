@@ -1,0 +1,239 @@
+---
+import LigneRappel from "../components/LigneRappel.astro";
+import Pagination from "../components/Pagination.astro";
+import Base from "../layouts/Base.astro";
+import { nombre, nomCategorie, nomSousCategorie } from "../lib/format.ts";
+import { departements, enseignes, listeRappels, risques, TAILLE_PAGE, type Filtres } from "../lib/requetes.ts";
+
+// ------------------------------------------------------------ lecture des paramètres
+const u = Astro.url.searchParams;
+const q = u.get("q")?.trim() || undefined;
+const choix = <T extends string>(valeur: string | null, permis: readonly T[], defaut: T): T =>
+  permis.includes(valeur as T) ? (valeur as T) : defaut;
+
+const filtres: Filtres = {
+  // Une recherche porte par défaut sur tous les rappels, depuis 2021.
+  statut: choix(u.get("statut"), ["en_cours", "close", "tous"] as const, q ? "tous" : "en_cours"),
+  categorie: u.get("categorie") || undefined,
+  sousCategorie: u.get("type") || undefined,
+  risque: u.get("risque") || undefined,
+  marque: u.get("marque") || undefined,
+  enseigne: u.get("enseigne") || undefined,
+  departement: u.get("dep") || undefined,
+  localSeulement: u.get("local") === "1",
+  periode: choix(u.get("periode"), ["7j", "30j", "12m", "tout"] as const, q ? "tout" : "12m"),
+  q,
+  tri: choix(u.get("tri"), ["recent", "limite"] as const, "recent"),
+  page: Math.max(1, Number(u.get("page")) || 1),
+};
+
+const [resultat, listeRisques, listeDeps, listeEnseignes] = await Promise.all([
+  listeRappels(filtres),
+  risques(),
+  departements(),
+  enseignes(),
+]);
+const pages = Math.max(1, Math.ceil(resultat.total / TAILLE_PAGE));
+
+/** Adresse de la liste avec certains paramètres changés (null = retiré). */
+function avec(changements: Record<string, string | null>): string {
+  const p = new URLSearchParams(u);
+  p.delete("page");
+  for (const [k, v] of Object.entries(changements)) {
+    if (v === null) p.delete(k);
+    else p.set(k, v);
+  }
+  const s = p.toString();
+  return s ? `/rappels?${s}` : "/rappels";
+}
+
+// ------------------------------------------------------------ filtres actifs
+const PERIODES = { "7j": "7 derniers jours", "30j": "30 derniers jours", "12m": "12 derniers mois", tout: "Depuis 2021" } as const;
+const nomRisque = listeRisques.find((r) => r.slug === filtres.risque)?.nom;
+const nomDep = listeDeps.find((d) => d.code === filtres.departement)?.nom;
+const nomEnseigne = listeEnseignes.find((e) => e.slug === filtres.enseigne)?.nom ?? filtres.enseigne;
+const nomType = resultat.sousCategories.find((s) => s.cle === filtres.sousCategorie)?.nom;
+const actifs: [string, string][] = [];
+if (q) actifs.push([`« ${q} »`, avec({ q: null })]);
+if (filtres.categorie) actifs.push([nomCategorie(filtres.categorie), avec({ categorie: null, type: null })]);
+if (filtres.sousCategorie) actifs.push([nomSousCategorie(nomType ?? filtres.sousCategorie), avec({ type: null })]);
+if (filtres.risque) actifs.push([nomRisque ?? filtres.risque, avec({ risque: null })]);
+if (filtres.marque) actifs.push([`Marque : ${filtres.marque}`, avec({ marque: null })]);
+if (filtres.enseigne) actifs.push([`${nomEnseigne}`, avec({ enseigne: null })]);
+if (filtres.departement) {
+  actifs.push([`${nomDep ?? filtres.departement}${filtres.localSeulement ? ", rappels locaux" : ""}`, avec({ dep: null, local: null })]);
+}
+actifs.push([PERIODES[filtres.periode], avec({ periode: null })]);
+
+// ------------------------------------------------------------ aucun résultat : élargir, chiffres à l'appui
+let suggestions: { texte: string; href: string; n: number }[] = [];
+if (resultat.total === 0) {
+  const pistes: { texte: string; changement: Partial<Filtres>; params: Record<string, string | null> }[] = [];
+  if (filtres.localSeulement) pistes.push({ texte: "Ajouter les rappels vendus partout en France", changement: { localSeulement: false }, params: { local: null } });
+  if (filtres.sousCategorie) pistes.push({ texte: "Tous les types de produits", changement: { sousCategorie: undefined }, params: { type: null } });
+  if (filtres.statut !== "tous") pistes.push({ texte: "Rappels en cours et clos", changement: { statut: "tous" }, params: { statut: "tous" } });
+  if (filtres.periode !== "tout") pistes.push({ texte: "Chercher depuis 2021", changement: { periode: "tout" }, params: { periode: "tout" } });
+  const comptes = await Promise.all(pistes.map((p) => listeRappels({ ...filtres, ...p.changement, page: 1 })));
+  suggestions = pistes.map((p, i) => ({ texte: p.texte, href: avec(p.params), n: comptes[i]!.total })).filter((s) => s.n > 0);
+}
+
+const titre = q ? `${nombre(resultat.total)} ${resultat.total > 1 ? "rappels" : "rappel"} pour « ${q} »` : "Rappels";
+const sousTitre = q
+  ? /^\d[\d\s]{7,}$/.test(q)
+    ? "Recherche par code-barres, sur tous les rappels publiés depuis 2021."
+    : "Classés du plus récent au plus ancien."
+  : "Les rappels en cours d'abord. Indiquez où vous avez fait vos courses pour ne voir que ce qui vous concerne.";
+---
+<Base titre={q ? `Recherche « ${q} »` : "Rappels"} rubrique="rappels" recherche={q}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Rappels</p>
+      <h1>{titre}</h1>
+      <p class="sous">{sousTitre}</p>
+    </div>
+  </div>
+
+  <div class="deux">
+    <aside class="rubrique filtres" aria-label="Filtres">
+      <details class="repli" open>
+        <summary>Filtres</summary>
+        <form method="get" action="/rappels" id="form-filtres">
+          {q && <input type="hidden" name="q" value={q} />}
+          {filtres.marque && <input type="hidden" name="marque" value={filtres.marque} />}
+          <fieldset>
+            <legend>Statut</legend>
+            <div class="segments" role="radiogroup">
+              {(["en_cours", "close", "tous"] as const).map((s) => (
+                <label>
+                  <input type="radio" name="statut" value={s} checked={filtres.statut === s} />
+                  <span>{{ en_cours: "En cours", close: "Clos", tous: "Tous" }[s]} <b class="num">{nombre(resultat.statuts[s])}</b></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <label class="titre-champ" for="f-dep">Où avez-vous acheté&nbsp;?</label>
+            <select id="f-dep" name="dep">
+              <option value="">Tous les départements</option>
+              {listeDeps.map((d) => <option value={d.code} selected={d.code === filtres.departement}>{d.nom} ({d.code})</option>)}
+            </select>
+            {filtres.departement && (
+              <>
+                <label><input type="radio" name="local" value="" checked={!filtres.localSeulement} />Avec les rappels vendus partout en France</label>
+                <label><input type="radio" name="local" value="1" checked={filtres.localSeulement} />Seulement les rappels locaux</label>
+              </>
+            )}
+          </fieldset>
+          <fieldset>
+            <label class="titre-champ" for="f-cat">Catégorie</label>
+            <select id="f-cat" name="categorie">
+              <option value="">Toutes les catégories</option>
+              {resultat.categories.map((c) => <option value={c.cle} selected={c.cle === filtres.categorie}>{nomCategorie(c.cle)} ({nombre(c.n)})</option>)}
+            </select>
+          </fieldset>
+          {filtres.categorie && resultat.sousCategories.length > 1 && (
+            <fieldset>
+              <legend>Type de produit</legend>
+              <label><input type="radio" name="type" value="" checked={!filtres.sousCategorie} />Tous</label>
+              {resultat.sousCategories.slice(0, 9).map((s) => (
+                <label><input type="radio" name="type" value={s.cle} checked={s.cle === filtres.sousCategorie} />{nomSousCategorie(s.nom)}<span class="n">{nombre(s.n)}</span></label>
+              ))}
+            </fieldset>
+          )}
+          <details class="plus" open={!!(filtres.risque || filtres.enseigne || filtres.periode !== "12m")}>
+            <summary>Risque, enseigne, période</summary>
+            <label class="champ-f">Risque
+              <select name="risque">
+                <option value="">Tous les risques</option>
+                {listeRisques.slice(0, 30).map((r) => <option value={r.slug} selected={r.slug === filtres.risque}>{r.nom}</option>)}
+              </select>
+            </label>
+            <label class="champ-f">Enseigne
+              <select name="enseigne">
+                <option value="">Toutes les enseignes</option>
+                {listeEnseignes.map((e) => <option value={e.slug} selected={e.slug === filtres.enseigne}>{e.nom}</option>)}
+              </select>
+            </label>
+            <label class="champ-f">Période
+              <select name="periode">
+                {Object.entries(PERIODES).map(([k, v]) => <option value={k} selected={k === filtres.periode}>{v}</option>)}
+              </select>
+            </label>
+          </details>
+          <button class="btn plein appliquer" type="submit">Appliquer</button>
+        </form>
+      </details>
+    </aside>
+
+    <section class="rubrique lignes" aria-labelledby="t-res">
+      <h2 id="t-res" class="sr">Résultats</h2>
+      <div class="resultats-tete">
+        <div class="puces-actives">
+          {actifs.map(([texte, href]) => <a class="puce-active" href={href} aria-label={`Retirer le filtre ${texte}`}>{texte} <span aria-hidden="true">×</span></a>)}
+        </div>
+        <span class="compte num"><b>{nombre(resultat.total)}</b> {resultat.total > 1 ? "rappels" : "rappel"}</span>
+        {resultat.total > 1 && (
+          <form method="get" action="/rappels" class="tri">
+            {[...u.entries()].filter(([k]) => k !== "tri" && k !== "page").map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+            <label for="f-tri">Trier</label>
+            <select id="f-tri" name="tri">
+              <option value="recent" selected={filtres.tri === "recent"}>Plus récents</option>
+              <option value="limite" selected={filtres.tri === "limite"}>Date limite la plus proche</option>
+            </select>
+            <noscript><button type="submit">Trier</button></noscript>
+          </form>
+        )}
+      </div>
+
+      {resultat.total > 0
+        ? (
+          <>
+            {resultat.rappels.map((r) => <LigneRappel rappel={r} />)}
+            <Pagination page={filtres.page} pages={pages} lien={(p) => {
+              const params = new URLSearchParams(u);
+              params.set("page", String(p));
+              return `/rappels?${params}`;
+            }} />
+          </>
+        )
+        : (
+          <div class="vide" role="status">
+            <h3>Aucun rappel ne correspond à ces filtres</h3>
+            {q
+              ? <p>Essayez la marque seule, un autre mot, ou les 13 chiffres sous le code-barres. Rappelle reprend tous les rappels publiés sur RappelConso depuis 2021.</p>
+              : <p>Élargissez la recherche :</p>}
+            {suggestions.length > 0 && (
+              <ul class="suggestions num">
+                {suggestions.map((s) => <li><a href={s.href}><span>{s.texte}</span><b>{nombre(s.n)} {s.n > 1 ? "rappels" : "rappel"}</b></a></li>)}
+              </ul>
+            )}
+          </div>
+        )}
+    </section>
+  </div>
+</Base>
+
+<script>
+  // Les filtres s'appliquent dès qu'on change une valeur ; sans JavaScript, le bouton « Appliquer » suffit.
+  const form = document.getElementById("form-filtres") as HTMLFormElement | null;
+  form?.addEventListener("change", (e) => {
+    const champ = e.target as HTMLInputElement | HTMLSelectElement;
+    // Changer de catégorie ou de département remet à zéro ce qui en dépend.
+    if (champ.name === "categorie") form.querySelectorAll<HTMLInputElement>("input[name=type]").forEach((r) => (r.checked = false));
+    if (champ.name === "dep") form.querySelectorAll<HTMLInputElement>("input[name=local]").forEach((r) => (r.checked = false));
+    form.requestSubmit();
+  });
+  form?.querySelector(".appliquer")?.setAttribute("hidden", "");
+  document.querySelector<HTMLSelectElement>("#f-tri")?.addEventListener("change", (e) => (e.target as HTMLSelectElement).form?.requestSubmit());
+</script>
+
+<style is:global>
+  .vide { display: grid; gap: 10px; padding: 18px 4px 6px; max-width: 64ch; }
+  .vide h3 { margin: 0; font-size: 20px; }
+  .vide p { margin: 0; }
+  .suggestions { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+  .suggestions a { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--filet); border-radius: 10px; text-decoration: none; color: var(--encre); background: var(--papier); }
+  .suggestions a:hover { border-color: var(--main); background: var(--tint); }
+  .suggestions b { color: var(--main); white-space: nowrap; }
+  .filtres label:has(input[type="radio"]) { font-size: 13px; }
+</style>

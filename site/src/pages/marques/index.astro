@@ -1,0 +1,74 @@
+---
+import Base from "../../layouts/Base.astro";
+import { nombre } from "../../lib/format.ts";
+import { marquesParLettre } from "../../lib/requetes.ts";
+
+const LETTRES = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const demandee = (Astro.url.searchParams.get("lettre") ?? "A").toUpperCase();
+const lettre = LETTRES.includes(demandee) ? demandee : "A";
+const marques = await marquesParLettre(lettre);
+const tiers = Math.ceil(marques.length / 3);
+const colonnes = [marques.slice(0, tiers), marques.slice(tiers, 2 * tiers), marques.slice(2 * tiers)];
+---
+<Base titre="Marques" rubrique="marques" description="Toutes les marques citées dans un rappel de produit, par ordre alphabétique.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Marques</p>
+      <h1>Marques</h1>
+      <p class="sous">Les marques citées dans un rappel depuis 2021, par ordre alphabétique. Pour une marque absente, utilisez la recherche.</p>
+    </div>
+    <form class="filtre-marque" role="search" action="/rappels">
+      <label class="sr" for="fm">Chercher une marque</label>
+      <input id="fm" name="q" type="search" placeholder="Chercher une marque" />
+    </form>
+  </div>
+  <nav class="lettres" aria-label="Marques par lettre">
+    {LETTRES.map((l) => <a href={`/marques?lettre=${l}`} aria-current={l === lettre ? "page" : undefined}>{l}</a>)}
+  </nav>
+  <section class="rubrique" aria-labelledby="t-l">
+    <div class="entete-r">
+      <h2 id="t-l">Marques en {lettre}</h2>
+      <span class="compte num">{nombre(marques.length)} {marques.length > 1 ? "marques" : "marque"}</span>
+    </div>
+    {marques.length > 0
+      ? (
+        <div class="cols-annuaire">
+          {colonnes.map((col) => (
+            <ul class="annuaire num">
+              {col.map((m) => (
+                <li>
+                  <a href={`/marques/${m.slug}`}>
+                    <span class="nom">{m.nom}{m.distributeur && <span class="mdd" title={`Marque de distributeur : ${m.distributeur}`}>distributeur</span>}</span>
+                    <span class="n">{nombre(m.n)}</span>
+                    <span class:list={["ec", { zero: m.enCours === 0 }]}>{m.enCours > 0 ? `${nombre(m.enCours)} en cours` : "aucun en cours"}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      )
+      : <p>Aucune marque curée en {lettre} pour l'instant.</p>}
+    <p class="note">Un grand nombre de rappels ne veut pas dire qu'une marque est moins sûre : il dépend surtout du nombre de produits vendus. « Distributeur » signale une marque propre à une enseigne.</p>
+  </section>
+</Base>
+
+<style is:global>
+  .filtre-marque input { min-height: 42px; width: 280px; max-width: 100%; padding: 0 12px; border: 2px solid var(--encre); border-radius: 10px; font-size: 15px; }
+  .lettres { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; }
+  .lettres a { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--papier); border: 1px solid var(--filet); text-decoration: none; color: var(--encre); font-weight: 600; }
+  .lettres a:hover { background: var(--tint); }
+  .lettres a[aria-current="page"] { background: var(--main); border-color: var(--main); color: #fff; }
+  .entete-r { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .entete-r h2 { margin: 0; }
+  .cols-annuaire { display: grid; gap: 0 28px; }
+  @media (min-width: 900px) { .cols-annuaire { grid-template-columns: repeat(3, 1fr); } }
+  .annuaire { list-style: none; margin: 0; padding: 0; }
+  .annuaire a { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 3px 4px; border-top: 1px solid var(--filet); text-decoration: none; color: var(--encre); font-size: 14px; }
+  .annuaire li:first-child a { border-top: 0; }
+  .annuaire a:hover { background: var(--tint); }
+  .annuaire .n { font-weight: 700; min-width: 2ch; text-align: right; }
+  .annuaire .ec { font-size: 12px; color: var(--ocre); min-width: 80px; text-align: right; }
+  .annuaire .ec.zero { color: var(--second); }
+  .mdd { margin-left: 6px; font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--tint); color: var(--main); border: 1px solid var(--tint-filet); vertical-align: 1px; }
+</style>

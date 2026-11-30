@@ -1,0 +1,47 @@
+---
+import Histogramme from "../../components/Histogramme.astro";
+import PageDetail from "../../components/PageDetail.astro";
+import Base from "../../layouts/Base.astro";
+import { nombre, nomSousCategorie } from "../../lib/format.ts";
+import { marque } from "../../lib/requetes.ts";
+
+const slug = Astro.params.slug ?? "";
+const m = await marque(slug);
+if (!m) return new Response(null, { status: 404 });
+const anneeEnCours = String(new Date().getFullYear());
+const barres = m.parAnnee.map((a) => ({ cle: a.annee, libelle: `${a.annee} (${a.n})`, n: a.n }));
+const maxP = Math.max(1, ...m.produits.map((p) => p.n));
+---
+<Base titre={m.nom} rubrique="marques" description={`${m.nom} : ${m.n} rappels de produits depuis ${m.depuis ?? 2021}, dont ${m.enCours} en cours.`}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href={`/marques?lettre=${m.nom.normalize("NFD").charAt(0).toUpperCase()}`}>Marques</a> / {m.nom}</p>
+      <h1>{m.nom}{m.distributeur && <span class="mdd-t">marque de distributeur</span>}</h1>
+      <p class="sous">
+        Tous les rappels de produits vendus sous cette marque.
+        {m.distributeur && <> Vendue chez <a href={`/enseignes/${m.distributeurSlug}`}>{m.distributeur}</a>.</>}
+      </p>
+    </div>
+  </div>
+  <PageDetail filtre={{ marque: slug }} params={{ marque: slug }} sansMarque>
+    <h2>En chiffres</h2>
+    <div class="chiffre"><b>{nombre(m.n)}</b><span>rappels depuis {m.depuis}, dont {nombre(m.enCours)} encore en cours</span></div>
+    {barres.length > 1 && (
+      <>
+        <h3 class="petit-titre">Par année</h3>
+        <Histogramme valeurs={barres} description={barres.map((b) => `${b.n} en ${b.cle}`).join(", ")} />
+        {barres.at(-1)?.cle === anneeEnCours && <p class="note">{anneeEnCours} n'est pas terminée.</p>}
+      </>
+    )}
+    <h3 class="petit-titre">Produits concernés</h3>
+    <ul class="repartition num">
+      {m.produits.map((p) => (
+        <li><span><span>{nomSousCategorie(p.nom)}</span><span class="n">{nombre(p.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((p.n * 100) / maxP))}%`}></i></span></span></li>
+      ))}
+    </ul>
+  </PageDetail>
+</Base>
+
+<style is:global>
+  .mdd-t { font-size: 14px; font-weight: 500; padding: 2px 8px; border-radius: 6px; background: var(--tint); color: var(--main); border: 1px solid var(--tint-filet); vertical-align: 6px; margin-left: 10px; font-stretch: 100%; }
+</style>

@@ -1,0 +1,55 @@
+---
+import Base from "../../layouts/Base.astro";
+import { nombre, nomCategorie } from "../../lib/format.ts";
+import { risques } from "../../lib/requetes.ts";
+import { FAMILLES, ORDRE_FAMILLES } from "../../lib/risques-en-clair.ts";
+
+const liste = await risques();
+const parFamille = ORDRE_FAMILLES.map((f) => ({
+  cle: f,
+  ...(FAMILLES[f] ?? { nom: f, description: "" }),
+  risques: liste.filter((r) => (r.famille ?? "autre") === f).slice(0, 5),
+})).filter((f) => f.risques.length > 0);
+---
+<Base titre="Risques" rubrique="risques" description="Ce que les produits rappelés peuvent provoquer : bactéries, blessures, substances chimiques, allergènes. Nombre de rappels sur 12 mois.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Risques</p>
+      <h1>Risques</h1>
+      <p class="sous">Rappels des 12 derniers mois. Familles regroupées par Rappelle ; une fiche peut citer plusieurs risques.</p>
+    </div>
+  </div>
+  <div class="grille-risques">
+    {parFamille.map((f) => (
+      <section class="rubrique">
+        <h2>{f.nom}</h2>
+        <p class="desc">{f.description}</p>
+        <ul class="risques-l num">
+          {f.risques.map((r) => (
+            <li>
+              <a href={`/risques/${r.slug}`}>
+                <span class="nom">{r.nom}</span><span class="n">{nombre(r.n)}</span>
+                <span class="sous-l">{nombre(r.enCours)} en cours{r.categoriePrincipale && `, surtout ${nomCategorie(r.categoriePrincipale).toLowerCase()}`}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>
+
+<style is:global>
+  .grille-risques { flex: 1; display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  @media (min-width: 900px) { .grille-risques { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .grille-risques .rubrique { padding-top: 12px; padding-bottom: 12px; }
+  .grille-risques h2 { margin-bottom: 4px; }
+  .desc { margin: 0 0 4px; font-size: 13px; color: var(--second); }
+  .risques-l { list-style: none; margin: 0; padding: 0; }
+  .risques-l a { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 3px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--encre); }
+  .risques-l li:first-child a { border-top: 0; }
+  .risques-l a:hover { background: var(--tint); }
+  .risques-l .nom { color: var(--main); font-weight: 600; }
+  .risques-l .n { font-weight: 700; }
+  .risques-l .sous-l { grid-column: 1 / -1; font-size: 12px; color: var(--second); }
+</style>

@@ -1,0 +1,19 @@
+---
+// Barres par mois (12 derniers mois) ou par année ; la dernière période, en
+// cours, est en clair.
+interface Props {
+  valeurs: { cle: string; libelle: string; n: number }[];
+  description: string;
+}
+const { valeurs, description } = Astro.props;
+const max = Math.max(1, ...valeurs.map((v) => v.n));
+const colonnes = `repeat(${valeurs.length}, 1fr)`;
+---
+<div class="histo-barres" style={`grid-template-columns:${colonnes}`} role="img" aria-label={description}>
+  {valeurs.map((v, i) => (
+    <i class:list={{ courant: i === valeurs.length - 1 }} style={`height:${Math.max(4, Math.round((v.n * 100) / max))}%`} title={`${v.libelle} : ${v.n}`}></i>
+  ))}
+</div>
+<div class="histo-mois" style={`grid-template-columns:${colonnes}`}>
+  {valeurs.map((v) => <span>{v.libelle}</span>)}
+</div>

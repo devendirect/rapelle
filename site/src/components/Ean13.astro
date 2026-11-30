@@ -1,0 +1,35 @@
+---
+// Code-barres EAN-13 dessiné en SVG, côté serveur, pour comparaison visuelle
+// avec l'emballage. Rien n'est affiché si le code n'est pas un EAN-13.
+interface Props {
+  code: string;
+}
+const { code } = Astro.props;
+
+const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+const R = L.map((c) => c.replace(/./g, (b) => (b === "0" ? "1" : "0")));
+const G = R.map((c) => [...c].reverse().join(""));
+const PARITE = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLG", "LGLGGL", "LGLGLG", "LGGLGL"];
+
+const ean = /^\d{13}$/.test(code) ? code : null;
+let barres: { x: number; h: number }[] = [];
+if (ean) {
+  const d = [...ean].map(Number);
+  const parite = PARITE[d[0]!]!;
+  let modules = "101";
+  for (let i = 1; i <= 6; i++) modules += (parite[i - 1] === "L" ? L : G)[d[i]!];
+  modules += "01010";
+  for (let i = 7; i <= 12; i++) modules += R[d[i]!];
+  modules += "101";
+  const garde = (i: number) => i < 3 || (i >= 45 && i < 50) || i >= 92;
+  barres = [...modules].flatMap((m, i) => (m === "1" ? [{ x: i + 7, h: garde(i) ? 66 : 60 }] : []));
+}
+---
+{ean && (
+  <svg class="ean" viewBox="0 0 109 76" role="img" aria-label={`Code-barres ${ean}`} fill="currentColor">
+    {barres.map((b) => <rect x={b.x} y="0" width="1" height={b.h} />)}
+    <text x="0" y="73" font-size="9">{ean[0]}</text>
+    <text x="11" y="73" font-size="9" textLength="40" lengthAdjust="spacing">{ean.slice(1, 7)}</text>
+    <text x="58" y="73" font-size="9" textLength="40" lengthAdjust="spacing">{ean.slice(7)}</text>
+  </svg>
+)}

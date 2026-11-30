@@ -1,0 +1,69 @@
+---
+import Base from "../../layouts/Base.astro";
+import { nombre } from "../../lib/format.ts";
+import { enseignes } from "../../lib/requetes.ts";
+
+const liste = await enseignes();
+---
+<Base titre="Enseignes" rubrique="enseignes" description="Les magasins où des produits rappelés ont été vendus, sur 12 mois : rappels nationaux et locaux, rappels en cours.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Enseignes</p>
+      <h1>Enseignes</h1>
+      <p class="sous">Les magasins où des produits rappelés ont été vendus, ces 12 derniers mois.</p>
+    </div>
+  </div>
+  <div class="deux egal ens-grille">
+    <section class="rubrique" aria-label="Toutes les enseignes">
+      <div class="table-l">
+        <table class="ens num">
+          <thead>
+            <tr>
+              <th scope="col">Enseigne</th><th scope="col">Rappels</th>
+              <th scope="col"><span class="long">Partout en France</span><span class="court">France</span></th>
+              <th scope="col">Locaux</th><th scope="col">En cours</th><th scope="col" class="part">Part nationale</th>
+            </tr>
+          </thead>
+          <tbody>
+            {liste.map((e) => (
+              <tr>
+                <th scope="row"><a href={`/enseignes/${e.slug}`}>{e.nom}</a></th>
+                <td>{nombre(e.n)}</td><td>{nombre(e.nationaux)}</td><td>{nombre(e.locaux)}</td><td>{nombre(e.enCours)}</td>
+                <td class="part"><span class="part-b" title={`${Math.round((e.nationaux * 100) / e.n)} % partout en France`}><i style={`width:${Math.round((e.nationaux * 100) / e.n)}%`}></i></span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <aside class="rubrique">
+      <h2>Lire ce tableau</h2>
+      <p class="aide-t"><b>Partout en France</b> : le produit était vendu dans toute la France, souvent dans plusieurs enseignes à la fois.</p>
+      <p class="aide-t"><b>Locaux</b> : un ou quelques départements, souvent un seul magasin (rayon boucherie, traiteur…).</p>
+      <p class="encadre">Plus une enseigne a de magasins, plus elle apparaît dans les rappels. Ce tableau ne dit pas qu'une enseigne est plus sûre qu'une autre.</p>
+      <p class="note">Enseignes reconnues dans la liste des distributeurs de chaque fiche, avec au moins 5 rappels sur 12 mois. Les fiches qui renvoient seulement à une liste en PDF ne sont pas comptées.</p>
+    </aside>
+  </div>
+</Base>
+
+<style is:global>
+  @media (min-width: 1100px) { .ens-grille { grid-template-columns: minmax(0, 1fr) 300px; } }
+  .table-l { overflow-x: auto; }
+  table.ens { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.ens th, table.ens td { padding: 3px 8px; border-top: 1px solid var(--filet); text-align: right; white-space: nowrap; }
+  table.ens thead th { border-top: 0; font-size: 13px; color: var(--second); font-weight: 600; }
+  table.ens th[scope="row"], table.ens thead th:first-child { text-align: left; }
+  table.ens th[scope="row"] a { color: var(--encre); font-weight: 600; }
+  table.ens tbody tr:hover { background: var(--tint); }
+  table.ens td.part { width: 110px; }
+  .part-b { display: block; height: 8px; border-radius: 4px; background: var(--ocre-fond); overflow: hidden; }
+  .part-b i { display: block; height: 100%; background: var(--main); }
+  .aide-t { font-size: 14px; margin: 0 0 8px; }
+  .court { display: none; }
+  @media (max-width: 759px) {
+    table.ens { font-size: 13px; }
+    table.ens th, table.ens td { padding: 4px 5px; }
+    table.ens .part { display: none; }
+    .long { display: none; } .court { display: inline; }
+  }
+</style>

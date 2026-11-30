@@ -1,0 +1,43 @@
+---
+import Histogramme from "../../components/Histogramme.astro";
+import PageDetail from "../../components/PageDetail.astro";
+import Base from "../../layouts/Base.astro";
+import { nombre, nomSousCategorie } from "../../lib/format.ts";
+import { risque } from "../../lib/requetes.ts";
+import { EN_CLAIR, FAMILLES } from "../../lib/risques-en-clair.ts";
+
+const slug = Astro.params.slug ?? "";
+const r = await risque(slug);
+if (!r) return new Response(null, { status: 404 });
+const clair = EN_CLAIR[slug];
+const famille = FAMILLES[r.famille ?? "autre"];
+const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const barres = r.parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.slice(5)) - 1] ?? m.mois, n: m.n }));
+const maxP = Math.max(1, ...r.produits.map((p) => p.n));
+---
+<Base titre={r.nom} rubrique="risques" description={`${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/risques">Risques</a> / {r.nom}</p>
+      <h1>{r.nom}</h1>
+      <p class="sous">{clair?.resume ?? famille?.nom}</p>
+    </div>
+  </div>
+  <PageDetail filtre={{ risque: slug }} params={{ risque: slug }} periode="12m">
+    <h2>{clair ? "En clair" : "En chiffres"}</h2>
+    {clair && <p>{clair.texte}</p>}
+    {clair?.attention && <p class="encadre">{clair.attention}</p>}
+    <div class="chiffre"><b>{nombre(r.n)}</b><span>rappels en 12 mois, dont {nombre(r.enCours)} encore en cours</span></div>
+    <Histogramme valeurs={barres} description={`Rappels par mois sur les 12 derniers mois, de ${barres[0]?.libelle} à ${barres.at(-1)?.libelle}`} />
+    {r.produits.length > 0 && (
+      <>
+        <h3 class="petit-titre">Produits les plus touchés</h3>
+        <ul class="repartition num">
+          {r.produits.slice(0, 3).map((p) => (
+            <li><span><span>{nomSousCategorie(p.nom)}</span><span class="n">{nombre(p.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((p.n * 100) / maxP))}%`}></i></span></span></li>
+          ))}
+        </ul>
+      </>
+    )}
+  </PageDetail>
+</Base>

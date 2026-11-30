@@ -1,0 +1,50 @@
+---
+// Une ligne de rappel dans une liste : date, produit, marque et risque, lieu de
+// vente, date limite, statut.
+import { dateCourte, dateEmballage, joursAvant, libelleProduit, libelleZone, nomMarque, urlFiche } from "../lib/format.ts";
+import type { RappelResume } from "../lib/requetes.ts";
+
+interface Props {
+  rappel: RappelResume;
+  /** Mettre l'année dans la date (listes qui couvrent plusieurs années). */
+  annee?: boolean;
+  /** Masquer la marque (page d'une marque). */
+  sansMarque?: boolean;
+}
+const { rappel: r, annee = false, sansMarque = false } = Astro.props;
+
+const marque = nomMarque(r.marque, r.marqueTexte);
+const meta = [sansMarque ? null : marque, r.risque].filter(Boolean).join(", ");
+const lieu = libelleZone(r.zone, r.departements, r.region);
+
+let limite: { texte: string; passee: boolean } | null = null;
+if (r.limiteMax) {
+  const passee = joursAvant(r.limiteMax) < 0;
+  limite = passee
+    ? { texte: `Date limite passée le ${dateEmballage(r.limiteMax).slice(0, 5)}`, passee }
+    : { texte: `À consommer avant le ${dateEmballage(r.limiteMax)}`, passee };
+}
+
+const statut = { en_cours: ["", "En cours"], close: [" close", "Clos"], inconnu: [" inconnu", "Inconnu"] }[r.statut];
+const fin = r.finProcedure
+  ? r.statut === "close"
+    ? `le ${dateCourte(r.finProcedure, true)}`
+    : `jusqu'au ${dateCourte(r.finProcedure)}`
+  : null;
+---
+<a class="ligne num" href={urlFiche(r.numero)}>
+  <span class="date">{dateCourte(r.publieLe, annee)}</span>
+  <span>
+    <span class="prod">{libelleProduit(r.libelle)}</span>
+    <span class="bas">
+      {meta && <span class="meta">{meta}</span>}
+      <span class:list={["tag-lieu", { nat: r.franceEntiere }]}>{lieu}</span>
+      {limite && <span class:list={["tag-date", { passee: limite.passee }]}>{limite.texte}</span>}
+      {r.modifiee && <span class="modif">Fiche modifiée</span>}
+    </span>
+  </span>
+  <span class="etat-l">
+    <span class={`statut${statut?.[0] ?? ""}`}>{statut?.[1]}</span>
+    {fin && <span class="fin">{fin}</span>}
+  </span>
+</a>

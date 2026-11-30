@@ -1,0 +1,44 @@
+---
+import PageDetail from "../../components/PageDetail.astro";
+import Base from "../../layouts/Base.astro";
+import { nombre, nomCategorie, nomSousCategorie } from "../../lib/format.ts";
+import { categories, risques as tousRisques, sousCategories } from "../../lib/requetes.ts";
+
+const slug = Astro.params.slug ?? "";
+const [liste, sous, risquesTous] = await Promise.all([categories(), sousCategories(slug), tousRisques()]);
+const cat = liste.find((c) => c.slug === slug);
+if (!cat) return new Response(null, { status: 404 });
+const maxSous = Math.max(1, ...sous.map((s) => s.n));
+const nom = nomCategorie(slug);
+// Risques les plus fréquents dans la catégorie : calculés depuis le décompte global par catégorie principale.
+const risquesCat = risquesTous.filter((r) => r.categoriePrincipale === slug).slice(0, 4);
+const maxR = Math.max(1, ...risquesCat.map((r) => r.n));
+---
+<Base titre={nom} rubrique="categories" description={`Rappels de produits : ${nom.toLowerCase()}. ${cat.enCours} rappels en cours sur 12 mois.`}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/categories">Catégories</a> / {nom}</p>
+      <h1>{nom}</h1>
+    </div>
+  </div>
+  <PageDetail filtre={{ categorie: slug }} params={{ categorie: slug }} periode="12m">
+    <h2>En chiffres</h2>
+    <div class="chiffre"><b>{nombre(cat.n)}</b><span>rappels en 12 mois, dont {nombre(cat.enCours)} encore en cours</span></div>
+    <h3 class="petit-titre">Types de produits</h3>
+    <ul class="repartition num">
+      {sous.slice(0, 6).map((s) => (
+        <li><a href={`/rappels?categorie=${slug}&type=${s.slug}`}><span>{nomSousCategorie(s.nom)}</span><span class="n">{nombre(s.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((s.n * 100) / maxSous))}%`}></i></span></a></li>
+      ))}
+    </ul>
+    {risquesCat.length > 0 && (
+      <>
+        <h3 class="petit-titre">Risques les plus fréquents</h3>
+        <ul class="repartition num">
+          {risquesCat.map((r) => (
+            <li><a href={`/risques/${r.slug}`}><span>{r.nom}</span><span class="n">{nombre(r.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((r.n * 100) / maxR))}%`}></i></span></a></li>
+          ))}
+        </ul>
+      </>
+    )}
+  </PageDetail>
+</Base>

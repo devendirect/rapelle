@@ -1,0 +1,371 @@
+---
+import Ean13 from "../../components/Ean13.astro";
+import Base from "../../layouts/Base.astro";
+import {
+  capitaliser,
+  compensations,
+  consignes,
+  dateCourte,
+  dateLongue,
+  libelleProduit,
+  nomCategorie,
+  nomMarque,
+  nomSousCategorie,
+  paragraphes,
+  premierePhrase,
+  telephone,
+  urlVersNumero,
+} from "../../lib/format.ts";
+import { construireReperes } from "../../lib/reperes.ts";
+import { fiche as chargerFiche } from "../../lib/requetes.ts";
+
+const numero = urlVersNumero(Astro.params.numero ?? "");
+const donnees = await chargerFiche(numero);
+if (!donnees) return new Response(null, { status: 404, statusText: "Fiche introuvable" });
+const { fiche: f, produits, risques, enseignes, departements, evenements } = donnees;
+
+const titre = libelleProduit(f.libelle);
+const marque = nomMarque(f.marque, f.marqueTexte);
+const alimentaire = f.categorie === "alimentation";
+const vehicule = f.categorie === "automobiles-et-moyens-de-deplacement";
+
+// ------------------------------------------------------------ état du rappel
+const etat =
+  f.statut === "close"
+    ? {
+        classe: "close",
+        titre: f.finProcedure ? `Rappel clos le ${dateLongue(f.finProcedure)}` : "Rappel clos",
+        texte: "Le retrait en magasin est terminé. S'il vous en reste, la consigne de la fiche reste valable.",
+      }
+    : f.statut === "inconnu"
+      ? {
+          classe: "inconnu",
+          titre: "Statut inconnu",
+          texte: "Cette fiche n'est plus publiée par RappelConso. Par prudence, appliquez la consigne.",
+        }
+      : {
+          classe: "",
+          titre: "Rappel en cours",
+          texte: vehicule
+            ? "Vérifiez si votre véhicule est concerné."
+            : f.finProcedure
+              ? `Retiré de la vente jusqu'au ${dateLongue(f.finProcedure)} au moins. Ne consommez pas ce produit.`
+              : "Retiré de la vente. Ne consommez pas et n'utilisez pas ce produit.",
+        };
+
+// ------------------------------------------------------------ suis-je concerné
+const r = construireReperes(produits, { plagesVin: f.plagesVin, lienListe: f.lienListeProduits ?? f.lienAffichette });
+
+// ------------------------------------------------------------ que faire
+const gestes = consignes(f.conduites);
+const compense = compensations(f.compensation);
+const tel = telephone(f.contact);
+
+// ------------------------------------------------------------ produit rappelé
+const ventes =
+  f.venteDebut && f.venteFin
+    ? `${dateCourte(f.venteDebut, true)} au ${dateCourte(f.venteFin, true)}`
+    : f.venteDebut
+      ? `Depuis le ${dateCourte(f.venteDebut, true)}`
+      : null;
+const vraiesEnseignes = enseignes.filter((e) => e.type === "enseigne");
+const points = vraiesEnseignes.flatMap((e) => e.pointsDeVente ?? []).map(capitaliser);
+const ou = f.franceEntiere
+  ? "France entière"
+  : departements.length > 0
+    ? departements.length <= 3
+      ? departements.map((d) => `${d.nom} (${d.code})`).join(", ")
+      : `${departements.length} départements`
+    : f.zoneTexte
+      ? capitaliser(f.zoneTexte)
+      : "Non précisé";
+const carac: [string, string][] = [
+  ["Motif", f.motif ? premierePhrase(f.motif) : ""],
+  ["Emballage", f.conditionnements ? capitaliser(f.conditionnements) : ""],
+  ["Vendu", ventes ?? ""],
+  ["Où", ou],
+  ["Magasins", points.length > 0 ? points.slice(0, 3).join(", ") + (points.length > 3 ? "…" : "") : vraiesEnseignes.map((e) => e.nom).join(", ")],
+  ["Conservation", f.conservation ? capitaliser(f.conservation.replace(/^produit à conserver /, "")) : ""],
+  ["Salubrité", f.salubrite?.toUpperCase() ?? ""],
+  ["Type", f.natureJuridique?.startsWith("volontaire") ? "Volontaire" : f.natureJuridique ? capitaliser(f.natureJuridique) : ""],
+  ["Fin", f.finProcedure ? (f.statut === "close" ? `Clos le ${dateCourte(f.finProcedure, true)}` : `Prévue le ${dateCourte(f.finProcedure, true)}`) : "Non précisée"],
+  ["Compensation", compense.length > 0 ? capitaliser(compense.join(" ou ")) : ""],
+];
+
+// Frise à l'échelle : période de vente, date limite, aujourd'hui.
+const aujourdhui = new Date().toISOString().slice(0, 10);
+const limite = produits.map((p) => p.dateLimiteFin ?? p.dateLimite).filter((d): d is string => !!d).sort().at(-1) ?? null;
+let frise: null | { debut: string; fin: string; v1: number; v2: number; l: number; t: number; passee: boolean } = null;
+if (f.venteDebut && limite) {
+  const a = `${f.venteDebut.slice(0, 7)}-01`;
+  const b = limite > aujourdhui ? limite : aujourdhui;
+  const jours = (x: string) => (Date.parse(x) - Date.parse(a)) / 86_400_000;
+  const total = Math.max(1, jours(b));
+  const pos = (x: string) => Math.round((jours(x) * 10000) / total) / 100;
+  frise = {
+    debut: dateCourte(a, true).replace(/^1er /, ""),
+    fin: dateCourte(b, true).replace(/^\d+(er)? /, ""),
+    v1: pos(f.venteDebut),
+    v2: pos(f.venteFin ?? aujourdhui),
+    l: pos(limite),
+    t: pos(aujourdhui),
+    passee: limite < aujourdhui,
+  };
+}
+
+// ------------------------------------------------------------ risque et santé
+const textesSante = paragraphes(f.preconisations);
+const description = paragraphes(f.descriptionRisque);
+const premiere = evenements.at(-1);
+const modifications = evenements.filter((e) => e.type === "modification");
+const images = f.images ?? [];
+---
+<Base titre={titre} description={`${titre} (${marque}) : rappel ${f.statut === "close" ? "clos" : "en cours"}. Votre produit est-il concerné, que faire, quels risques.`}>
+  <div class="titre">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href={`/rappels?categorie=${f.categorie}`}>{nomCategorie(f.categorie)}</a> / {nomSousCategorie(f.sousCategorie)}</p>
+      <h1>{titre}</h1>
+      <p class="meta num">
+        {f.marqueSlug ? <a href={`/marques/${f.marqueSlug}`}>{marque}</a> : marque}.
+        {risques[0] && <> {risques.map((x) => x.libelle).join(", ")}.</>}
+        {" "}Fiche <span style="white-space:nowrap">{f.numero}</span>, publiée le {dateLongue(f.publieLe)}.
+      </p>
+    </div>
+    <div class:list={["etat", etat.classe]} role="status">
+      <svg viewBox="0 0 26 26" aria-hidden="true">
+        <circle cx="13" cy="13" r="12" fill="currentColor" />
+        {f.statut === "close"
+          ? <path d="M8 13.5l3.4 3.4L18.5 9.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          : <><rect x="11.5" y="6" width="3" height="9" rx="1.5" fill="#fff" /><circle cx="13" cy="19" r="1.8" fill="#fff" /></>}
+      </svg>
+      <strong>{etat.titre}</strong>
+      <span>{etat.texte}</span>
+    </div>
+  </div>
+
+  <div class="grille">
+    <section class="rubrique produit-rail" aria-labelledby="r0">
+      <h2 id="r0">{vehicule ? "Le véhicule rappelé" : "Le produit rappelé"}</h2>
+      {images[0]
+        ? <img class="photo" src={images[0]} alt={`Photo publiée avec la fiche officielle : ${titre}`} loading="eager" />
+        : <div class="sans-photo">Pas de photo sur la fiche officielle</div>}
+      <dl class="carac num">
+        {carac.filter(([, v]) => v).map(([k, v]) => <><dt>{k}</dt><dd>{v}</dd></>)}
+      </dl>
+      {f.distributeursListeJointe && f.lienListeDistributeurs && (
+        <p class="histo"><a href={f.lienListeDistributeurs}>Liste officielle des magasins (PDF)</a></p>
+      )}
+      {frise && (
+        <div class="frise" aria-label={`Vendu à partir du ${dateLongue(f.venteDebut!)}, date limite ${limite ? dateLongue(limite) : ""}`}>
+          <div class="axe">
+            <span class="jalon g">{frise.debut}</span><span class="jalon d">{frise.fin}</span>
+            <div class="rail"></div>
+            {!frise.passee && <div class="placard" style={`left:${frise.v2}%;width:${Math.max(0, frise.l - frise.v2)}%`}></div>}
+            <div class="vente" style={`left:${frise.v1}%;width:${Math.max(1.2, frise.v2 - frise.v1)}%`}></div>
+            <div class="auj" style={`left:${frise.t}%`}></div>
+          </div>
+          <div class="legende">
+            <span><i style="background:var(--main)"></i>Vendu</span>
+            <span><i style="background:var(--encre);width:2px"></i>Aujourd'hui</span>
+            {frise.passee
+              ? <span>Date limite passée</span>
+              : <span><i style="background:var(--tint);border:1px solid var(--tint-filet)"></i>Peut encore être chez vous</span>}
+          </div>
+        </div>
+      )}
+      <h3 class="petit-titre">Suivi de la fiche</h3>
+      <ul class="historique num">
+        {modifications.map((e) => <li><b>{dateCourte(e.le)}</b><span>Fiche modifiée par la source</span></li>)}
+        {premiere && <li><b>{dateCourte(premiere.le, true)}</b><span>Suivie par Rappelle</span></li>}
+      </ul>
+      <p class="histo num">
+        {f.version > 1 ? `Version ${f.version} de la fiche officielle.` : "Fiche officielle jamais modifiée."}
+        {" "}<a href={f.lienOfficiel}>La voir sur RappelConso</a>
+      </p>
+    </section>
+
+    <section class="rubrique concerne" aria-labelledby="r1">
+      <h2 id="r1"><span class="rang">1</span>Suis-je concerné&nbsp;?</h2>
+      {r.reperes.length > 0
+        ? (
+          <div class="reperes num" data-verdict={r.concerne}>
+            {r.reperes.map((rep) =>
+              rep.aCocher
+                ? (
+                  <label class:list={["repere", { code: !!rep.ean }]}>
+                    <input type="checkbox" />
+                    <span class="lib">{rep.libelle}</span>
+                    <span class="val">
+                      {rep.valeurs.length === 1
+                        ? <>{rep.valeurs[0]!.texte}{rep.valeurs[0]!.precision && <small>{rep.valeurs[0]!.precision}</small>}</>
+                        : <span class="multi">{rep.valeurs.map((v) => <span>{v.texte}{v.precision && <small>{v.precision}</small>}</span>)}</span>}
+                    </span>
+                    {rep.ean && <Ean13 code={rep.ean} />}
+                  </label>
+                )
+                : (
+                  <div class="repere info">
+                    <span class="pas-case" aria-hidden="true">–</span>
+                    <span class="lib">{rep.libelle}</span>
+                    <span class="val">
+                      {rep.lien ? <a href={rep.lien.href}>{rep.lien.texte}</a> : rep.valeurs.map((v) => v.texte).join(", ")}
+                    </span>
+                  </div>
+                ),
+            )}
+          </div>
+        )
+        : <p class="sans-donnee">La fiche ne donne ni code-barres, ni lot, ni date : comparez avec la description et la photo.</p>}
+      <div class="verdict" id="verdict" aria-live="polite">{r.depart}</div>
+      {r.aide && <p class="aide">{r.aide}</p>}
+    </section>
+
+    <section class="rubrique faire" aria-labelledby="r2">
+      <h2 id="r2"><span class="rang">2</span>Que faire</h2>
+      {gestes.length > 0
+        ? <ol class="consigne">{gestes.map((g) => <li>{g}</li>)}</ol>
+        : <p class="sans-contact">La fiche ne précise pas la conduite à tenir.{vehicule && " Contactez un concessionnaire de la marque avec votre numéro de série."}</p>}
+      {compense.length > 0 && <p class="compense">Le produit est {compense.join(" ou ").replace("remboursement", "remboursé").replace("échange", "échangé")}.</p>}
+      {f.infosPubliques && <p class="note-contact">{capitaliser(f.infosPubliques)}</p>}
+      {tel
+        ? <a class="btn plein num" href={tel.lien}>Contact de la fiche : {tel.affiche}</a>
+        : <p class="sans-contact">La fiche ne donne pas de numéro de contact. {vehicule ? "Adressez-vous à un concessionnaire." : "Adressez-vous au magasin."}</p>}
+      <a class="lien-affichette" href={f.lienAffichette}>Affichette officielle (PDF)</a>
+    </section>
+
+    <section class="rubrique mange" aria-labelledby="r3">
+      <h2 id="r3"><span class="rang">3</span>{alimentaire ? "Si vous en avez consommé" : "Le risque"}</h2>
+      <div class="mange-corps">
+        <div>
+          {risques.length > 0 && <ul class="symptomes">{risques.map((x) => <li><a href={`/risques/${x.slug}`}>{x.libelle}</a></li>)}</ul>}
+          {description.map((p) => <p>{p}</p>)}
+          {!alimentaire && f.motif && description.length === 0 && paragraphes(f.motif).map((p) => <p>{p}</p>)}
+        </div>
+        <div>
+          {textesSante.length > 0
+            ? (
+              <>
+                {textesSante.slice(0, 2).map((p) => <p>{p}</p>)}
+                {textesSante.length > 2 && (
+                  <details class="suite"><summary>Lire la suite</summary>{textesSante.slice(2).map((p) => <p>{p}</p>)}</details>
+                )}
+              </>
+            )
+            : <p class="rassure">La fiche ne donne aucune consigne de santé particulière. En cas de doute, demandez conseil à votre médecin ou à votre pharmacien.</p>}
+        </div>
+      </div>
+    </section>
+  </div>
+</Base>
+
+<script>
+  // Verdict au fil des cases cochées.
+  const conteneur = document.querySelector<HTMLElement>(".reperes");
+  const verdict = document.getElementById("verdict");
+  if (conteneur && verdict) {
+    const cases = [...conteneur.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+    const depart = verdict.textContent ?? "";
+    const total = cases.length;
+    for (const c of cases) {
+      c.addEventListener("change", () => {
+        const n = cases.filter((x) => x.checked).length;
+        verdict.classList.toggle("oui", n === total && total > 0);
+        verdict.textContent =
+          n === 0
+            ? depart
+            : n < total
+              ? `${n} ${n > 1 ? "repères identiques" : "repère identique"} sur ${total}. Vérifiez les autres avant de conclure.`
+              : (conteneur.dataset["verdict"] ?? "");
+      });
+    }
+  }
+</script>
+
+<style is:global>
+  .titre { display: grid; gap: 12px; padding: 10px 0 12px; }
+  @media (min-width: 1100px) { .titre { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; } }
+  .titre h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; font-stretch: 78%; letter-spacing: -.01em; text-wrap: balance; }
+  .titre .meta { margin: 4px 0 0; color: var(--texte); }
+  .etat { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; background: var(--ocre-fond); border: 1px solid var(--ocre-filet); border-radius: 12px; padding: 10px 16px; max-width: 520px; }
+  .etat svg { grid-row: span 2; width: 24px; height: 24px; color: var(--ocre); }
+  .etat strong { color: var(--ocre); font-size: 17px; }
+  .etat span { color: var(--encre); font-size: 14px; }
+  .etat.close { background: var(--sauge-fond); border-color: var(--sauge-filet); }
+  .etat.close svg, .etat.close strong { color: var(--sauge); }
+  .etat.inconnu { background: var(--fond); border-color: var(--filet); }
+  .etat.inconnu svg, .etat.inconnu strong { color: var(--second); }
+
+  .grille { flex: 1; display: grid; gap: 12px; padding-bottom: 14px; grid-template-areas: "concerne" "faire" "mange" "produit"; }
+  .grille > * { min-width: 0; }
+  @media (min-width: 1100px) {
+    .grille { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; grid-template-areas: "produit concerne faire" "produit mange mange"; }
+    .produit-rail { align-self: start; }
+  }
+  .grille .rubrique { padding-top: 14px; padding-bottom: 14px; }
+  .concerne { grid-area: concerne; } .faire { grid-area: faire; } .mange { grid-area: mange; } .produit-rail { grid-area: produit; }
+
+  .produit-rail { background: var(--tint); border-color: var(--tint-filet); }
+  .produit-rail h2 { font-size: 17px; }
+  .produit-rail .photo { display: block; width: 100%; height: 96px; object-fit: contain; border: 1px solid var(--encre); border-radius: 4px; padding: 3px; background: #fff; margin-bottom: 10px; }
+  .produit-rail .sans-photo { height: 84px; display: grid; place-items: center; border: 1px dashed var(--tint-filet); border-radius: 4px; color: var(--second); font-size: 13px; margin-bottom: 10px; background: #fff; }
+  dl.carac { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; font-size: 13.5px; }
+  dl.carac dt { color: var(--second); }
+  dl.carac dd { margin: 0; color: var(--encre); overflow-wrap: anywhere; }
+  .frise { margin: 12px 0 0; }
+  .frise .axe { position: relative; height: 40px; margin: 0 4px; }
+  .frise .rail { position: absolute; left: 0; right: 0; top: 22px; height: 4px; background: #fff; border-radius: 2px; }
+  .frise .placard { position: absolute; top: 18px; height: 12px; background: var(--tint); border: 1px solid var(--tint-filet); border-radius: 3px; }
+  .frise .vente { position: absolute; top: 14px; height: 20px; min-width: 6px; background: var(--main); border-radius: 2px; }
+  .frise .auj { position: absolute; top: 16px; width: 2px; height: 22px; background: var(--encre); }
+  .frise .jalon { position: absolute; top: 0; font-size: 12px; color: var(--second); white-space: nowrap; }
+  .frise .jalon.g { left: 0; } .frise .jalon.d { right: 0; }
+  .frise .legende { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 13px; }
+  .frise .legende i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 5px; }
+  .historique { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; }
+  .historique li { display: grid; grid-template-columns: 90px 1fr; gap: 8px; padding: 2px 0; }
+  .historique b { color: var(--encre); font-weight: 600; }
+  .histo { margin: 8px 0 0; font-size: 13px; color: var(--second); }
+
+  .reperes { display: grid; gap: 6px; }
+  .repere { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; border: 1px solid var(--filet); border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+  .repere:hover { border-color: var(--main); }
+  .repere input { grid-row: span 2; width: 22px; height: 22px; accent-color: var(--main); margin: 0; }
+  .repere .lib { font-size: 13px; color: var(--second); }
+  .repere .val { color: var(--encre); font-weight: 700; font-size: 21px; line-height: 1.2; letter-spacing: .02em; overflow-wrap: anywhere; }
+  .repere .val small { font-size: 13px; font-weight: 500; color: var(--second); letter-spacing: 0; margin-left: 6px; }
+  .repere .val a { font-size: 16px; }
+  .repere .multi { display: flex; gap: 2px 16px; flex-wrap: wrap; font-size: 18px; }
+  .repere.code { grid-template-columns: auto 1fr auto; }
+  .repere .ean { grid-column: 3; grid-row: 1 / 3; width: 106px; margin: -2px 0; color: var(--encre); }
+  .repere:has(input:checked) { background: var(--tint); border-color: var(--main); }
+  @media (max-width: 480px) {
+    .repere .val { font-size: 18px; letter-spacing: 0; }
+    .repere .ean { width: 84px; }
+  }
+  .repere.info { grid-template-columns: 22px 1fr; cursor: default; background: var(--fond); border-style: dashed; }
+  .repere.info .pas-case { grid-row: span 2; color: var(--second); text-align: center; font-weight: 700; }
+  .repere.info .val { font-size: 18px; }
+  .verdict { margin-top: 8px; padding: 7px 12px; border-radius: 10px; background: var(--fond); color: var(--encre); font-weight: 600; font-size: 14px; }
+  .verdict.oui { background: var(--ocre-fond); color: #5e3600; }
+  .aide { font-size: 13px; color: var(--second); margin: 6px 0 0; }
+  .sans-donnee { color: var(--second); }
+
+  .faire { display: flex; flex-direction: column; gap: 10px; }
+  .faire .btn { margin-top: auto; }
+  .consigne { margin: 0; padding: 12px 14px 4px; list-style: none; border: 2px solid var(--main); border-radius: 10px; counter-reset: c; }
+  .consigne li { counter-increment: c; display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding-bottom: 8px; color: var(--encre); font-size: 16px; line-height: 1.35; }
+  .consigne li::before { content: counter(c); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--main); color: var(--main); font-weight: 700; font-size: 13px; }
+  .compense { margin: 0; color: var(--encre); }
+  .note-contact { margin: 0; font-size: 13px; color: var(--second); }
+  .sans-contact { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fond); color: var(--encre); font-size: 14px; }
+  .lien-affichette { font-size: 13px; text-align: center; }
+
+  .mange-corps { display: grid; gap: 4px 24px; }
+  @media (min-width: 760px) { .mange-corps { grid-template-columns: 1fr 1fr; } }
+  .mange p { margin: 0 0 6px; }
+  .symptomes { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+  .symptomes li a { display: block; background: var(--fond); border-radius: 8px; padding: 5px 10px; color: var(--encre); font-size: 14px; text-decoration: none; }
+  .symptomes li a:hover { background: var(--tint); }
+  .rassure { margin: 0; background: var(--sauge-fond); color: #1f3f2d; border-radius: 10px; padding: 10px 12px; }
+  .suite summary { cursor: pointer; color: var(--main); font-weight: 600; font-size: 14px; margin: 2px 0 6px; }
+</style>

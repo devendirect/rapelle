@@ -1,0 +1,76 @@
+---
+import "@fontsource-variable/archivo/wdth.css";
+import "../styles/global.css";
+import { dateLongue, heure } from "../lib/format.ts";
+import { derniereMiseAJour } from "../lib/requetes.ts";
+
+interface Props {
+  titre: string;
+  description?: string;
+  rubrique?: "rappels" | "categories" | "risques" | "marques" | "enseignes" | undefined;
+  recherche?: string | undefined;
+}
+
+const { titre, description = "Les rappels de produits en France, en clair : votre produit est-il concerné, que faire, quels risques.", rubrique, recherche = "" } = Astro.props;
+const miseAJour = await derniereMiseAJour();
+
+const NAV = [
+  ["rappels", "/rappels", "Rappels"],
+  ["categories", "/categories", "Catégories"],
+  ["risques", "/risques", "Risques"],
+  ["marques", "/marques", "Marques"],
+  ["enseignes", "/enseignes", "Enseignes"],
+] as const;
+---
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titre === "Rappelle" ? "Rappelle — Les rappels produits, en clair" : `${titre} — Rappelle`}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div class="ecran">
+      <header class="tete">
+        <div class="wrap">
+          <a class="logo" href="/">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 7a11 11 0 0 1 0 18" /><path d="M6 12a5.5 5.5 0 0 1 0 8" /></svg>
+            <b>Rappelle</b><span class="sign">Les rappels produits, en clair.</span>
+          </a>
+          <nav class="prin" aria-label="Navigation principale">
+            {NAV.map(([cle, href, nom]) => <a href={href} aria-current={rubrique === cle ? "page" : undefined}>{nom}</a>)}
+          </nav>
+          <form role="search" action="/rappels">
+            <label class="sr" for="q-tete">Rechercher un produit</label>
+            <input id="q-tete" name="q" type="search" placeholder="Produit, marque, code-barres" value={recherche} />
+            <button type="submit">Chercher</button>
+          </form>
+          <details class="menu-mobile">
+            <summary>Menu</summary>
+            <nav aria-label="Navigation principale">
+              <form role="search" action="/rappels">
+                <label class="sr" for="q-menu">Rechercher un produit</label>
+                <input id="q-menu" name="q" type="search" placeholder="Produit, code-barres" value={recherche} />
+                <button type="submit">Chercher</button>
+              </form>
+              {NAV.map(([cle, href, nom]) => <a href={href} aria-current={rubrique === cle ? "page" : undefined}>{nom}</a>)}
+            </nav>
+          </details>
+        </div>
+      </header>
+      <main class="wrap">
+        <slot />
+      </main>
+    </div>
+    <footer class="pied">
+      <div class="wrap">
+        <p>
+          Source : DGCCRF / RappelConso, données publiques sous Licence Ouverte 2.0{miseAJour && <>, dernière mise à jour le {dateLongue(miseAJour)} à {heure(miseAJour)}</>}.
+          Rappelle est un service indépendant, sans lien avec l'administration.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,77 @@
+---
+import Histogramme from "../../components/Histogramme.astro";
+import LigneRappel from "../../components/LigneRappel.astro";
+import Base from "../../layouts/Base.astro";
+import { nombre } from "../../lib/format.ts";
+import { enseigne, listeRappels } from "../../lib/requetes.ts";
+
+const slug = Astro.params.slug ?? "";
+const e = await enseigne(slug);
+if (!e || !e.chiffres) return new Response(null, { status: 404 });
+const c = e.chiffres;
+const dep = Astro.url.searchParams.get("dep") ?? "";
+const local = dep
+  ? await listeRappels({ statut: "tous", periode: "12m", tri: "recent", page: 1, enseigne: slug, departement: dep, localSeulement: true })
+  : null;
+const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const barres = e.parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.slice(5)) - 1] ?? m.mois, n: m.n }));
+const maxR = Math.max(1, ...e.risquesPrincipaux.map((r) => r.n));
+const partNationale = Math.round((c.nationaux * 100) / Math.max(1, c.n));
+const nomDep = e.departements.find((d) => d.code === dep)?.nom;
+---
+<Base titre={e.nom} rubrique="enseignes" description={`Produits rappelés vendus chez ${e.nom} : ${c.n} rappels en 12 mois. Choisissez votre département pour voir vos magasins.`}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/enseignes">Enseignes</a> / {e.nom}</p>
+      <h1>{e.nom}</h1>
+      <p class="sous">Les produits rappelés vendus dans au moins un magasin de l'enseigne. Choisissez votre département pour voir les rappels de vos magasins.</p>
+    </div>
+  </div>
+  <div class="deux large">
+    <section class="rubrique" aria-label="En chiffres">
+      <h2>En chiffres</h2>
+      <div class="chiffre"><b>{nombre(c.n)}</b><span>rappels en 12 mois, dont {nombre(c.enCours)} encore en cours</span></div>
+      <div class="nat-loc" role="img" aria-label={`${c.nationaux} rappels partout en France, ${c.locaux} rappels locaux`}><i style={`width:${partNationale}%`}></i></div>
+      <div class="nat-leg num"><span><i class="l-nat"></i>Partout en France : {nombre(c.nationaux)}</span><span><i class="l-loc"></i>Locaux : {nombre(c.locaux)}</span></div>
+      <h3 class="petit-titre">Rappels par mois</h3>
+      <Histogramme valeurs={barres} description="Rappels par mois sur les 12 derniers mois" />
+      <h3 class="petit-titre">Principaux risques</h3>
+      <ul class="repartition num">
+        {e.risquesPrincipaux.map((r) => (
+          <li><a href={`/risques/${r.slug}`}><span>{r.nom}</span><span class="n">{nombre(r.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((r.n * 100) / maxR))}%`}></i></span></a></li>
+        ))}
+      </ul>
+    </section>
+    <section class="rubrique lignes" aria-labelledby="t-dep">
+      <div class="entete">
+        <h2 id="t-dep">{dep ? `Rappels locaux : ${nomDep ?? dep}` : "Rappels dans votre département"}</h2>
+        <form method="get" class="dep">
+          <label class="sr" for="dep">Département</label>
+          <select id="dep" name="dep" onchange="this.form.requestSubmit()">
+            <option value="">Choisir un département</option>
+            {e.departements.map((d) => <option value={d.code} selected={d.code === dep}>{d.nom} ({d.code}), {d.n} {d.n > 1 ? "rappels locaux" : "rappel local"}</option>)}
+          </select>
+          <noscript><button type="submit">Voir</button></noscript>
+        </form>
+      </div>
+      {local
+        ? local.rappels.length > 0
+          ? local.rappels.map((r) => <LigneRappel rappel={r} />)
+          : <p class="compte">Aucun rappel local dans ce département ces 12 derniers mois.</p>
+        : <p class="compte">Choisissez un département pour voir les rappels qui ne concernaient que certains magasins.</p>}
+      <p class="encadre" style="margin-top:10px">
+        À cela s'ajoutent les <b>{nombre(c.nationaux)} rappels vendus partout en France</b>, qui concernent aussi vos magasins.
+        <a href={`/rappels?enseigne=${slug}&statut=tous`}>Les voir</a>
+      </p>
+    </section>
+  </div>
+</Base>
+
+<style is:global>
+  .nat-loc { height: 10px; border-radius: 5px; background: var(--ocre-fond); overflow: hidden; margin: 2px 0 6px; }
+  .nat-loc i { display: block; height: 100%; background: var(--main); }
+  .nat-leg { display: flex; gap: 16px; font-size: 13px; color: var(--texte); flex-wrap: wrap; }
+  .nat-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .l-nat { background: var(--main); } .l-loc { background: var(--ocre-fond); border: 1px solid var(--ocre-filet); }
+  .dep select { min-height: 36px; border: 1px solid var(--filet); border-radius: 8px; padding: 0 8px; font-size: 14px; background: #fff; color: var(--encre); max-width: 100%; }
+</style>
