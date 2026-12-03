@@ -1,7 +1,7 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import type { Env } from "../config/env";
-import * as schema from "./schema/index";
+import type { Env } from "../config/env.ts";
+import * as schema from "./schema/index.ts";
 
 // La bascule dev/prod tient uniquement à la forme de DATABASE_URL (pg
 // distingue lui-même TCP et socket Unix via "?host=/chemin/du/socket") —

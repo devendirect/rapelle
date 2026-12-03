@@ -1,6 +1,6 @@
-import { chargerFichierEnv, loadEnv } from "../config/env";
-import { creerDb, creerPool } from "../db/client";
-import { executerIngestion } from "./run";
+import { chargerFichierEnv, loadEnv } from "../config/env.ts";
+import { creerDb, creerPool } from "../db/client.ts";
+import { executerIngestion } from "./run.ts";
 
 // Point d'entrée invoqué par rappelconso-pipeline.service (systemd). Le
 // process est court (une exécution = un run), donc process.exit() en fin
@@ -15,7 +15,8 @@ async function main(): Promise<void> {
 
   console.log(
     `[ingestion] run #${r.runId} terminé — nouvelles: ${r.nbNouvelles}, modifiées: ${r.nbModifiees}, ` +
-      `disparues: ${r.nbDisparues}, réapparues: ${r.nbReapparues}, erreurs: ${r.nbErreurs}`,
+      `disparues: ${r.nbDisparues}, réapparues: ${r.nbReapparues}, redérivées: ${r.nbRederivees}, ` +
+      `closes à échéance: ${r.nbCloses}, erreurs: ${r.nbErreurs}`,
   );
 }
 

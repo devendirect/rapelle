@@ -1,5 +1,5 @@
 import { defineConfig } from "drizzle-kit";
-import { chargerFichierEnv } from "./src/config/env";
+import { chargerFichierEnv } from "./src/config/env.ts";
 
 chargerFichierEnv();
 

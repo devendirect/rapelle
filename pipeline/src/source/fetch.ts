@@ -1,5 +1,5 @@
 import { gunzipSync } from "node:zlib";
-import { detecterDerive, rappelConsoFicheSchema, type DeriveSchema, type RappelConsoFiche } from "./schema";
+import { detecterDerive, rappelConsoFicheSchema, type DeriveSchema, type RappelConsoFiche } from "./schema.ts";
 
 const SIGNATURE_GZIP = Buffer.from([0x1f, 0x8b]);
 

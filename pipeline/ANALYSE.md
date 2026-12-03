@@ -35,7 +35,7 @@
 
 ### Résultats mesurés, avant / après
 
-Ingestion du fichier complet (18 276 fiches) sur PostgreSQL 17 local :
+Ingestion du fichier complet (18 276 fiches) sur PostgreSQL 18 local :
 
 | Indicateur | Avant | Après |
 |---|---|---|
@@ -78,10 +78,10 @@ un rappel actif un jour de trop que l'inverse. La date reste exposée dans
 Il manquait deux livrables : un référentiel initial et un moyen de dépiler la file.
 
 - **`src/seed/donnees.ts`** — 52 risques et 25 enseignes curés à la main à partir des
-  valeurs réellement présentes, avec leurs alias. Appliqué par `pnpm run seed`,
+  valeurs réellement présentes, avec leurs alias. Appliqué par `npm run seed`,
   idempotent.
-- **`src/triage/cli.ts`** — `pnpm run triage:list` (par fréquence décroissante) et
-  `pnpm run triage:assign`, qui crée l'entité **explicitement** et retire la valeur de
+- **`src/triage/cli.ts`** — `npm run triage:list` (par fréquence décroissante) et
+  `npm run triage:assign`, qui crée l'entité **explicitement** et retire la valeur de
   la file. La règle du piège n°5 est préservée : seule cette commande manuelle crée une
   entité, jamais l'ingestion.
 - **Rattachement par inclusion** pour les enseignes (`src/alias/engine.ts`), qui capture
@@ -225,6 +225,31 @@ l'utilisateur de service.
 
 ---
 
+## Clés primaires : entiers plutôt qu'UUIDv7 — tranché
+
+PostgreSQL 18 fournit `uuidv7()` nativement, et Drizzle sait le déclarer via
+`.default(sql\`uuidv7()\`)` (le raccourci `defaultRandom()` est câblé sur
+`gen_random_uuid()`, mais l'échappatoire SQL fonctionne — pas besoin de migration
+manuelle). La question s'est donc posée de basculer toutes les clés en UUIDv7.
+
+**Décision : conserver `serial` / `bigserial`.**
+
+- L'argument de la localité d'index compare UUIDv7 à UUIDv4. Or une séquence est
+  **déjà** strictement monotone : elle insère déjà en fin d'index, sur 8 octets
+  au lieu de 16. Sur `fiche_snapshot`, UUIDv7 serait une légère régression.
+- Les motifs classiques d'adoption des UUID ne s'appliquent pas : pipeline
+  mono-écrivain, base unique, aucune fusion de jeux de données prévue.
+- L'identifiant public opaque existe déjà : `rappel_guid` (sha1, fourni par la
+  source). L'API exposera par ailleurs `numero_fiche`, référence officielle
+  publique et de toute façon énumérable.
+- Coût évité : ~3,8 Mo de données plus autant d'index, soit 10 à 20 % de la base.
+
+**La décision est réversible dans le sens facile** : si un identifiant opaque
+interne devient nécessaire, il suffit d'ajouter une colonne `uuid DEFAULT
+uuidv7()` à côté de la clé primaire — migration purement additive. Le chemin
+inverse, une fois des données et un site en place, ne l'est pas. C'est ce qui a
+tranché.
+
 ## Langue du code — tranché
 
 Le brief demandait « commentaires en français, code en anglais ». Les identifiants sont
@@ -262,7 +287,7 @@ Le seed livré en couvre l'essentiel :
 | 2 049 | 74,9 % |
 
 6 192 valeurs distinctes. Aucun seed n'est livré : curer les 550 marques ayant ≥ 5 fiches
-plafonne à ~52 %. C'est un travail de fond à étaler via `pnpm run triage:list marque`,
+plafonne à ~52 %. C'est un travail de fond à étaler via `npm run triage:list marque`,
 qui les présente par fréquence décroissante — l'ordre de meilleur rendement.
 
 ### Enseignes — l'alias exact ne suffit pas
@@ -367,14 +392,110 @@ pas diverger de sa source.
   volontairement** : ce sont les données de la source, les réécrire serait falsifier. À
   signaler côté API, et à exclure explicitement de tout calcul de durée.
 
+## Lieu de vente structuré ✅
+
+`zone_geographique_de_vente` est un texte libre (2 123 valeurs distinctes). Il
+est désormais analysé en `vente_france_entiere` + départements
+(`fiche_departement`) + `zone_resolution`, contre un référentiel de 18 régions,
+101 départements, les anciennes régions et 31 195 communes au nom unique (API
+Géo). Résultat sur le fichier réel : 12 474 fiches nationales, 3 943 rattachées à
+des départements, 113 renvoyant à une liste jointe, 2 200 sans zone (surtout des
+véhicules) et **617 non résolues (3 %)**, parties en triage (axe `zone`). Une
+commune homonyme (« mérignac ») n'est jamais devinée.
+
+Une zone régionale est développée en tous ses départements : le site doit dire
+« vendu en Nouvelle-Aquitaine » plutôt que laisser croire à un rappel local.
+
+## Format d'identification des produits : changement de la source, corrigé ✅
+
+**Critique, découvert au premier run complet en local.** La source est passée
+d'une suite de tokens séparés par `|` à une chaîne par produit, champs séparés
+par `$` : `code$lot$type de date$date$date de fin` (35 786 blocs sur 35 812).
+L'ancien analyseur n'en tirait **aucun GTIN** : 4 054 lignes `produit_rappele`,
+0 code-barres, et la plupart des fiches sans produit. Or c'est la donnée de
+« Suis-je concerné ? » et de la recherche par code-barres.
+
+L'analyseur reconnaît désormais les deux formats. Après correction : 35 537
+produits, **24 719 GTIN valides**, 3 531 fourchettes de dates limites
+(`date_limite_fin`), 669 codes internes de magasin (`gtin_magasin`, EAN
+commençant par 2, absents de l'emballage du fabricant).
+
+Chaque lot est aussi qualifié (`type_lot`) : précis (21 586), tous les lots
+(4 560), période (2 898, dont tous les véhicules), description de produit
+glissée à la place du lot (2 699), absent (2 155), liste jointe (1 192), début
+de numéro (304), plage (126), fin de numéro (17). Les débuts, fins et bornes
+sont dans `lot_motifs` ; les périodes dans `periode_debut`/`periode_fin`. Les
+plages de numéros de série des véhicules sont extraites dans `fiche.plages_vin`
+(65 fiches).
+
+## Deux défauts du chemin rapide, corrigés ✅
+
+Le chemin rapide (contenu inchangé → aucune écriture) avait deux angles morts :
+
+- **Statut figé à l'échéance.** Le statut compare la date de fin au jour
+  d'observation ; il change donc sans que la fiche ne bouge. Un rappel échu
+  restait « en cours » indéfiniment. Une passe `cloreRappelsEchus` le corrige
+  en fin de run (compteur `ingestion_run.nb_closes`).
+- **Règles et alias jamais appliqués aux fiches existantes.** Un alias curé ou
+  un nouvel analyseur ne touchait que les fiches modifiées depuis — contrairement
+  à ce qu'annonçait le README. Chaque fiche porte maintenant
+  `empreinte_derivation` (version des règles + hash des alias) ; une empreinte
+  différente déclenche une redérivation sans snapshot ni événement
+  (`ingestion_run.nb_rederivees`). Coût mesuré : ~40 s pour 19 347 fiches.
+
+## Outillage : npm et TypeScript exécuté par Node ✅
+
+Aligné sur les autres projets : npm au lieu de pnpm, et TypeScript exécuté
+directement par Node ≥ 23.6 (suppression des types) au lieu de tsx en
+développement et d'une compilation vers `dist/` en production. Le code est en
+modules ES, les imports relatifs portent leur extension `.ts`, et
+`erasableSyntaxOnly` interdit la syntaxe que Node ne sait pas effacer.
+PostgreSQL et Drizzle sont conservés : la recherche et les filtres combinés du
+site s'appuient sur une vraie base interrogée côté serveur.
+
+## Enseignes et points de vente ✅
+
+Référentiel porté de 25 à 49 enseignes (Naturalia, Amazon, Spar, Leader Price,
+Action, Gifi, Decathlon, Relay, Proxi, Promocash, G20, JouéClub...), avec les
+écritures manquantes des enseignes connues (« coopérative u », « galec »,
+« metro france ») et trois génériques (Restauration, Commerces spécialisés,
+Vente directe). Le point de vente précis est conservé
+(`fiche_enseigne.points_de_vente`, ex. « e leclerc ares ») pour afficher le
+magasin concerné : 1 570 rappels E.Leclerc en ont un. `fiche.distributeurs_liste_jointe`
+signale les 3 497 fiches dont les distributeurs sont (au moins en partie) dans
+un document joint — dont 2 081 sans aucune enseigne autrement. Les renvois vers
+une liste et les pays d'export ne vont plus en triage. Fiches rattachées à une
+enseigne : 9 822 (contre 8 681).
+
+## Marques : regroupement et première curation ✅
+
+Les marques sont indexées par une clé de regroupement (`cleMarque` : casse,
+accents, ponctuation), dans les alias comme dans le triage : 6 524 écritures
+pour 6 362 clés. La règle du piège n°5 est maintenue — aucune marque n'est créée
+à l'ingestion — mais la curation passe par une liste versionnée,
+`src/seed/marques.tsv`, alimentée par `npm run marques:proposer -- <seuil>`
+(nom affichable reconstitué depuis l'écriture la plus fréquente, enseigne
+suggérée quand le nom la contient). Une marque de distributeur est reliée à son
+enseigne (`marque.enseigne_id`).
+
+Première passe : les marques citées par au moins 5 fiches, noms et marques de
+distributeur relus pour les plus fréquentes — 553 marques, 570 clés, 43 marques
+de distributeur. **8 848 fiches rattachées** (contre 0). Restent en triage 5 721
+clés citées par 8 102 fiches : la longue traîne, à curer au fil de l'eau.
+
 ## Reste à faire
 
 Rien de bloquant. Par ordre de valeur :
 
-1. **Curer les marques** via `pnpm run triage:list marque` — c'est le dernier axe vide,
-   et le seul travail réellement manuel qui subsiste.
-2. **Compléter les enseignes** au fil des remontées de triage.
-3. **Rouvrir les vues matérialisées** une fois l'historique constitué (critères ci-dessus).
-4. **Rouvrir P2-5** si le site a besoin d'identifiants produit stables.
+1. **Relire `src/seed/marques.tsv`** au-delà des marques les plus fréquentes (noms
+   sans accents, marques de distributeur non détectées), puis abaisser le seuil.
+2. **Curer les zones** (`npm run triage:list zone`, 617 fiches) et les enseignes
+   au fil des remontées de triage.
+3. **Historique « ce qui a changé »** : comparer deux snapshots pour dire quels
+   champs une modification a touchés (besoin du site).
+4. **Consignes, compensation, contact** : découper les listes `|` et normaliser
+   les numéros (besoin du site).
+5. **Rouvrir les vues matérialisées** une fois l'historique constitué (critères ci-dessus).
+6. **Rouvrir P2-5** si le site a besoin d'identifiants produit stables.
 
 *(La langue du code a été tranchée : les identifiants restent en français.)*

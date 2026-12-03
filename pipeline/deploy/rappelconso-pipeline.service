@@ -8,7 +8,7 @@ Type=oneshot
 User=rappelconso
 WorkingDirectory=/opt/rappelconso-pipeline
 EnvironmentFile=/opt/rappelconso-pipeline/.env
-ExecStart=/usr/bin/env node dist/ingest/cli.js
+ExecStart=/usr/bin/env node src/ingest/cli.ts
 
 # Durcissement minimal — à ajuster selon la politique du VPS.
 NoNewPrivileges=true

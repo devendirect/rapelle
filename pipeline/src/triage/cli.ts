@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { chargerFichierEnv, loadEnv } from "../config/env";
-import { creerDb, creerPool, type Db } from "../db/client";
+import { chargerFichierEnv, loadEnv } from "../config/env.ts";
+import { creerDb, creerPool, type Db } from "../db/client.ts";
 import {
   enseigne,
   enseigneAlias,
@@ -9,11 +9,13 @@ import {
   risque,
   risqueAlias,
   triage,
-} from "../db/schema";
-import { normaliserValeur, type TypeAxe } from "../alias/engine";
-import { slugifier } from "../ingest/slug";
+  zoneAlias,
+} from "../db/schema/index.ts";
+import { normaliserValeur, type TypeAxe } from "../alias/engine.ts";
+import { cleMarque } from "../alias/marque.ts";
+import { slugifier } from "../ingest/slug.ts";
 
-const AXES: readonly TypeAxe[] = ["marque", "enseigne", "risque"];
+const AXES: readonly TypeAxe[] = ["marque", "enseigne", "risque", "zone"];
 
 function estAxe(valeur: string): valeur is TypeAxe {
   return (AXES as readonly string[]).includes(valeur);
@@ -51,8 +53,20 @@ async function lister(db: Db, axe: TypeAxe | undefined, limite: number): Promise
  * par le piège n°5 — l'ingestion, elle, n'en crée jamais.
  */
 async function rattacher(db: Db, axe: TypeAxe, valeurBrute: string, slug: string, nom: string): Promise<void> {
-  const valeurNormalisee = normaliserValeur(valeurBrute);
+  // Les marques sont indexées par leur clé de regroupement, comme dans le triage.
+  const valeurNormalisee = axe === "marque" ? cleMarque(valeurBrute) : normaliserValeur(valeurBrute);
   const slugFinal = slugifier(slug);
+
+  if (axe === "zone") {
+    // Pour une zone, le « slug » est une liste de codes département : "01" ou "57,54".
+    const codes = slug.split(",").map((c) => c.trim().toUpperCase()).filter((c) => c.length > 0);
+    await db.delete(zoneAlias).where(eq(zoneAlias.valeurBrute, valeurNormalisee));
+    await db.insert(zoneAlias).values(codes.map((departementCode) => ({ valeurBrute: valeurNormalisee, departementCode })));
+    await db.delete(triage).where(and(eq(triage.typeAxe, axe), eq(triage.valeurBrute, valeurNormalisee)));
+    console.log(`"${valeurNormalisee}" rattachée aux départements ${codes.join(", ")} — retirée de la file.`);
+    console.log("Toutes les fiches seront redérivées à la prochaine ingestion (empreinte des alias modifiée).");
+    return;
+  }
 
   if (axe === "marque") {
     const [entite] = await db
@@ -88,18 +102,19 @@ async function rattacher(db: Db, axe: TypeAxe, valeurBrute: string, slug: string
 
   await db.delete(triage).where(and(eq(triage.typeAxe, axe), eq(triage.valeurBrute, valeurNormalisee)));
   console.log(`"${valeurNormalisee}" rattachée à ${axe}/${slugFinal} — retirée de la file.`);
-  console.log("Le rattachement prendra effet sur les fiches à la prochaine ingestion.");
+  console.log("Toutes les fiches seront redérivées à la prochaine ingestion (empreinte des alias modifiée).");
 }
 
 const AIDE = `Usage :
   pnpm run triage:list [axe] [limite]
-      Liste les valeurs non résolues (axe : marque | enseigne | risque).
+      Liste les valeurs non résolues (axe : marque | enseigne | risque | zone).
 
   pnpm run triage:assign <axe> <valeur brute> <slug> <nom affiché>
       Rattache une valeur brute à une entité, créée si nécessaire.
 
-Exemple :
-  pnpm run triage:assign enseigne "monop'" monoprix "Monoprix"`;
+Exemples :
+  pnpm run triage:assign enseigne "monop'" monoprix "Monoprix"
+  pnpm run triage:assign zone "thionville 57" 57 -`;
 
 async function main(): Promise<void> {
   chargerFichierEnv();

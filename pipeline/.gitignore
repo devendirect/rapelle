@@ -1,5 +1,4 @@
 node_modules/
-dist/
 .env
 *.log
 
@@ -9,3 +8,4 @@ dist/
 
 # sauvegardes locales
 /backups/
+.claude
