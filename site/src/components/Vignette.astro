@@ -1,0 +1,22 @@
+---
+// Photo du produit en petit, ou l'icône de sa catégorie quand il n'y en a pas
+// (la colonne garde sa largeur pour que les lignes restent alignées). Les photos
+// officielles et celles d'Open Food Facts passent par /vignettes (WebP de quelques Ko).
+import { urlVignette } from "../lib/vignettes.ts";
+import IconeCategorie from "./IconeCategorie.astro";
+
+interface Props {
+  src: string | null;
+  /** Catégorie du produit : son icône remplace la photo absente. */
+  categorie?: string | null | undefined;
+}
+const { src, categorie } = Astro.props;
+const url = src ? urlVignette(src) : null;
+---
+{url
+  ? <img class="vignette" src={url} alt="" width="56" height="56" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'" />
+  : (
+    <span class="vignette vide" aria-hidden="true">
+      <IconeCategorie slug={categorie ?? "autres"} taille={26} />
+    </span>
+  )}

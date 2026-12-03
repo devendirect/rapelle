@@ -1,2 +1,4 @@
 dist/
 .astro/
+# Miniatures générées à la demande (src/pages/vignettes/[id].ts).
+.cache/

@@ -1,8 +1,11 @@
 ---
-// Une ligne de rappel dans une liste : date, produit, marque et risque, lieu de
-// vente, date limite, statut.
-import { dateCourte, dateEmballage, joursAvant, libelleProduit, libelleZone, nomMarque, urlFiche } from "../lib/format.ts";
+// Une ligne de rappel dans une liste : photo, produit, marque, risque, et
+// seulement les informations qui distinguent ce rappel (lieu limité, enseignes,
+// date limite, statut s'il n'est plus en cours). Voir lib/ligne.ts.
+import { dateCourte, libelleProduit, nomCategorie, nomMarque, titreCourt, urlFiche } from "../lib/format.ts";
+import { infosLigne } from "../lib/ligne.ts";
 import type { RappelResume } from "../lib/requetes.ts";
+import Vignette from "./Vignette.astro";
 
 interface Props {
   rappel: RappelResume;
@@ -10,41 +13,39 @@ interface Props {
   annee?: boolean;
   /** Masquer la marque (page d'une marque). */
   sansMarque?: boolean;
+  /** Masquer la catégorie (liste déjà limitée à une catégorie). */
+  masquerCategorie?: boolean;
+  /** Masquer le statut (liste déjà limitée aux rappels clos). */
+  masquerStatut?: boolean;
 }
-const { rappel: r, annee = false, sansMarque = false } = Astro.props;
+const { rappel: r, annee = false, sansMarque = false, masquerCategorie = false, masquerStatut = false } = Astro.props;
 
-const marque = nomMarque(r.marque, r.marqueTexte);
-const meta = [sansMarque ? null : marque, r.risque].filter(Boolean).join(", ");
-const lieu = libelleZone(r.zone, r.departements, r.region);
-
-let limite: { texte: string; passee: boolean } | null = null;
-if (r.limiteMax) {
-  const passee = joursAvant(r.limiteMax) < 0;
-  limite = passee
-    ? { texte: `Date limite passée le ${dateEmballage(r.limiteMax).slice(0, 5)}`, passee }
-    : { texte: `À consommer avant le ${dateEmballage(r.limiteMax)}`, passee };
-}
-
-const statut = { en_cours: ["", "En cours"], close: [" close", "Clos"], inconnu: [" inconnu", "Inconnu"] }[r.statut];
-const fin = r.finProcedure
-  ? r.statut === "close"
-    ? `le ${dateCourte(r.finProcedure, true)}`
-    : `jusqu'au ${dateCourte(r.finProcedure)}`
-  : null;
+const marque = sansMarque ? null : nomMarque(r.marque, r.marqueTexte);
+// Hors alimentation, la catégorie aide à lire une liste mélangée (voiture, jouet, crème…).
+const categorie = !masquerCategorie && r.categorie !== "alimentation" ? nomCategorie(r.categorie) : null;
+const i = infosLigne(r);
 ---
 <a class="ligne num" href={urlFiche(r.numero)}>
-  <span class="date">{dateCourte(r.publieLe, annee)}</span>
-  <span>
-    <span class="prod">{libelleProduit(r.libelle)}</span>
-    <span class="bas">
-      {meta && <span class="meta">{meta}</span>}
-      <span class:list={["tag-lieu", { nat: r.franceEntiere }]}>{lieu}</span>
-      {limite && <span class:list={["tag-date", { passee: limite.passee }]}>{limite.texte}</span>}
-      {r.modifiee && <span class="modif">Fiche modifiée</span>}
+  <Vignette src={r.image} categorie={r.categorie} />
+  <span class="corps">
+    <span class="prod" title={titreCourt(libelleProduit(r.libelle)) !== libelleProduit(r.libelle) ? libelleProduit(r.libelle) : undefined}>{titreCourt(libelleProduit(r.libelle))}</span>
+    <span class="qui">
+      {categorie && <span class="tag-cat">{categorie}</span>}
+      {marque && <span class="marque">{marque}</span>}
+      {r.risque && <span class="risque">{r.risque}</span>}
     </span>
+    {(i.lieu || i.enseignes || i.limite || r.modifiee) && (
+      <span class="bas">
+        {i.lieu && <span class:list={["tag-lieu", { reg: i.lieu.regional }]}>{i.lieu.texte}</span>}
+        {i.enseignes && <span class="chez">Vendu chez {i.enseignes}</span>}
+        {i.limite && <span class:list={["tag-date", { passee: i.limite.passee }]}>{i.limite.texte}</span>}
+        {r.modifiee && <span class="modif">Fiche modifiée</span>}
+      </span>
+    )}
   </span>
   <span class="etat-l">
-    <span class={`statut${statut?.[0] ?? ""}`}>{statut?.[1]}</span>
-    {fin && <span class="fin">{fin}</span>}
+    <span class="date">{dateCourte(r.publieLe, annee)}</span>
+    {i.statut && !masquerStatut && <span class={`statut ${i.statut.classe}`}>{i.statut.texte}</span>}
+    {i.fin && <span class="fin">{i.fin}</span>}
   </span>
 </a>

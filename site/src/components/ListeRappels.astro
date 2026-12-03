@@ -1,0 +1,78 @@
+---
+// Liste de rappels : les séries d'une même marque publiées le même jour sont
+// regroupées en une entrée (lib/series.ts), les autres rappels gardent leur ligne.
+import { accentuer, dictionnaireAccents } from "../lib/accents.ts";
+import { dateCourte, libelleProduit, nomCategorie, titreCourt, urlFiche } from "../lib/format.ts";
+import { enseignesEnClair, infosLigne } from "../lib/ligne.ts";
+import type { RappelResume } from "../lib/requetes.ts";
+import { grouperSeries } from "../lib/series.ts";
+import LigneRappel from "./LigneRappel.astro";
+import Vignette from "./Vignette.astro";
+
+interface Props {
+  rappels: RappelResume[];
+  /** Nombre maximal d'entrées affichées (une série compte pour une). */
+  max?: number;
+  annee?: boolean;
+  sansMarque?: boolean;
+  masquerCategorie?: boolean;
+  masquerStatut?: boolean;
+}
+const { rappels, max, annee = false, sansMarque = false, masquerCategorie = false, masquerStatut = false } = Astro.props;
+// Accents rétablis dans les noms de produits (lib/accents.ts).
+const dico = await dictionnaireAccents();
+const entrees = grouperSeries(rappels.map((r) => ({ ...r, libelle: accentuer(r.libelle, dico) }))).slice(0, max);
+
+// Ce que les rappels d'une série ont en commun s'affiche une fois, en tête.
+const commun = <T,>(valeurs: T[]): T | null => (valeurs.every((v) => v === valeurs[0]) ? valeurs[0]! : null);
+---
+{entrees.map((e) => {
+  if (e.type === "un") return <LigneRappel rappel={e.rappel} annee={annee} sansMarque={sansMarque} masquerCategorie={masquerCategorie} masquerStatut={masquerStatut} />;
+  const premier = e.rappels[0]!;
+  const infos = e.rappels.map(infosLigne);
+  const risque = commun(e.rappels.map((r) => r.risque));
+  const lieu = commun(infos.map((i) => i.lieu?.texte ?? null));
+  const regional = infos[0]!.lieu?.regional ?? false;
+  const enseignes = enseignesEnClair([...new Set(e.rappels.flatMap((r) => r.enseignes))].sort((a, b) => a.localeCompare(b, "fr")));
+  const categorie = !masquerCategorie && premier.categorie !== "alimentation" ? commun(e.rappels.map((r) => nomCategorie(r.categorie))) : null;
+  const statut = masquerStatut ? null : commun(infos.map((i) => i.statut?.texte ?? null));
+  const limite = commun(infos.map((i) => i.limite?.texte ?? null));
+  const limitePassee = infos[0]!.limite?.passee ?? false;
+  return (
+    <div class="ligne serie num">
+      <Vignette src={e.rappels.find((r) => r.image)?.image ?? null} categorie={e.rappels[0]?.categorie} />
+      <div class="corps">
+        <span class="prod">{sansMarque ? `${e.rappels.length} produits rappelés` : `${e.marque} : ${e.rappels.length} produits rappelés`}</span>
+        <span class="qui">
+          {categorie && <span class="tag-cat">{categorie}</span>}
+          {risque && <span class="risque">{risque}</span>}
+        </span>
+        {(lieu || enseignes || limite) && (
+          <span class="bas">
+            {lieu && <span class:list={["tag-lieu", { reg: regional }]}>{lieu}</span>}
+            {enseignes && <span class="chez">Vendu chez {enseignes}</span>}
+            {limite && <span class:list={["tag-date", { passee: limitePassee }]}>{limite}</span>}
+          </span>
+        )}
+        <ul class="serie-l">
+          {e.rappels.map((r, k) => {
+            const i = infos[k]!;
+            return (
+              <li>
+                <a href={urlFiche(r.numero)}>{titreCourt(libelleProduit(r.libelle))}</a>
+                {!risque && r.risque && <span class="risque">{r.risque}</span>}
+                {!lieu && i.lieu && <span class:list={["tag-lieu", { reg: i.lieu.regional }]}>{i.lieu.texte}</span>}
+                {!limite && i.limite && <span class:list={["tag-date", { passee: i.limite.passee }]}>{i.limite.texte}</span>}
+                {!statut && !masquerStatut && i.statut && <span class={`statut ${i.statut.classe}`}>{i.statut.texte}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <span class="etat-l">
+        <span class="date">{dateCourte(premier.publieLe, annee)}</span>
+        {statut && infos[0]!.statut && <span class={`statut ${infos[0]!.statut.classe}`}>{statut}</span>}
+      </span>
+    </div>
+  );
+})}
