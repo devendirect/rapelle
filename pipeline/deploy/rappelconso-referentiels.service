@@ -1,0 +1,17 @@
+[Unit]
+Description=Rechargement des référentiels publics (communes, établissements agréés)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=rappelconso
+WorkingDirectory=/opt/rappelconso-pipeline
+EnvironmentFile=/opt/rappelconso-pipeline/.env
+ExecStart=/usr/bin/env node src/referentiels/cli.ts
+
+# Durcissement minimal — à ajuster selon la politique du VPS.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/rappelconso-pipeline
