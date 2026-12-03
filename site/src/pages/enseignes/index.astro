@@ -1,35 +1,57 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { nombre } from "../../lib/format.ts";
+import { nombre, pourcent } from "../../lib/format.ts";
 import { enseignes } from "../../lib/requetes.ts";
 
-const liste = await enseignes();
+const tri = Astro.url.searchParams.get("tri") === "rappels" ? "rappels" : "nom";
+const liste = (await enseignes()).sort((a, b) => (tri === "rappels" ? b.n - a.n : 0));
+// La barre montre la répartition partout en France / régionaux / locaux, à
+// 100 % pour chaque enseigne (le volume est dans la colonne « Rappels ») ; on
+// ne compte que les rappels dont la zone de vente est connue.
+const zone = (e: { nationaux: number; regionaux: number; locaux: number }) => Math.max(1, e.nationaux + e.regionaux + e.locaux);
+const pc = (n: number, e: Parameters<typeof zone>[0]) => (n * 100) / zone(e);
 ---
 <Base titre="Enseignes" rubrique="enseignes" description="Les magasins où des produits rappelés ont été vendus, sur 12 mois : rappels nationaux et locaux, rappels en cours.">
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / Enseignes</p>
       <h1>Enseignes</h1>
-      <p class="sous">Les magasins où des produits rappelés ont été vendus, ces 12 derniers mois.</p>
+      <p class="sous">Les magasins où des produits rappelés ont été vendus, ces 12 derniers mois. Choisissez une enseigne pour voir ses rappels dans votre département.</p>
     </div>
   </div>
+  <section class="rubrique vos-ens" id="vos-ens" aria-labelledby="t-vos" hidden>
+    <h2 id="t-vos">Vos enseignes</h2>
+    <ul class="vos-liste num" id="vos-liste"></ul>
+    <p class="note" id="vos-note"></p>
+  </section>
+  <a class="appel-local" href="/pres-de-chez-moi">
+    <b>Votre magasin est-il concerné&nbsp;?</b>
+    <span>Les rappels en cours dans les magasins autour de chez vous</span>
+  </a>
   <div class="deux egal ens-grille">
     <section class="rubrique" aria-label="Toutes les enseignes">
+      <p class="legende-b legende-ens"><span>Répartition :</span><i class="l-nat"></i>Partout en France <i class="l-reg"></i>Régionaux <i class="l-loc"></i>Locaux</p>
       <div class="table-l">
         <table class="ens num">
           <thead>
             <tr>
-              <th scope="col">Enseigne</th><th scope="col">Rappels</th>
-              <th scope="col"><span class="long">Partout en France</span><span class="court">France</span></th>
-              <th scope="col">Locaux</th><th scope="col">En cours</th><th scope="col" class="part">Part nationale</th>
+              <th scope="col" aria-sort={tri === "nom" ? "ascending" : undefined}>{tri === "nom" ? "Enseigne" : <a href="/enseignes">Enseigne</a>}</th>
+              <th scope="col" aria-sort={tri === "rappels" ? "descending" : undefined}>{tri === "rappels" ? "Rappels" : <a href="/enseignes?tri=rappels" title="Trier par nombre de rappels">Rappels</a>}</th>
+              <th scope="col" class="zone">Partout en France</th>
+              <th scope="col" class="zone">Régionaux</th>
+              <th scope="col" class="zone">Locaux</th><th scope="col">En cours</th><th scope="col" class="part">Répartition</th>
             </tr>
           </thead>
           <tbody>
             {liste.map((e) => (
-              <tr>
-                <th scope="row"><a href={`/enseignes/${e.slug}`}>{e.nom}</a></th>
-                <td>{nombre(e.n)}</td><td>{nombre(e.nationaux)}</td><td>{nombre(e.locaux)}</td><td>{nombre(e.enCours)}</td>
-                <td class="part"><span class="part-b" title={`${Math.round((e.nationaux * 100) / e.n)} % partout en France`}><i style={`width:${Math.round((e.nationaux * 100) / e.n)}%`}></i></span></td>
+              <tr data-slug={e.slug} data-nom={e.nom} data-n={e.n} data-encours={e.enCours}>
+                <th scope="row"><button type="button" class="etoile" data-suivre={e.slug} aria-pressed="false" aria-label={`Suivre ${e.nom}`} hidden>☆</button><a href={`/enseignes/${e.slug}`}>{e.nom}</a></th>
+                <td>{nombre(e.n)}</td><td class="zone">{nombre(e.nationaux)}</td><td class="zone">{nombre(e.regionaux)}</td><td class="zone">{nombre(e.locaux)}</td><td>{nombre(e.enCours)}</td>
+                <td class="part">
+                  <span class="part-b" role="img" aria-label={`${pourcent(pc(e.nationaux, e))} partout en France, ${pourcent(pc(e.regionaux, e))} régionaux, ${pourcent(pc(e.locaux, e))} locaux`} title={`${pourcent(pc(e.nationaux, e))} partout en France, ${pourcent(pc(e.regionaux, e))} régionaux, ${pourcent(pc(e.locaux, e))} locaux`}>
+                    <i style={`width:${pc(e.nationaux, e)}%`}></i><i class="r" style={`width:${pc(e.regionaux, e)}%`}></i><i class="l" style={`width:${pc(e.locaux, e)}%`}></i>
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -39,14 +61,94 @@ const liste = await enseignes();
     <aside class="rubrique">
       <h2>Lire ce tableau</h2>
       <p class="aide-t"><b>Partout en France</b> : le produit était vendu dans toute la France, souvent dans plusieurs enseignes à la fois.</p>
+      <p class="aide-t"><b>Régionaux</b> : une ou plusieurs régions entières (« Bretagne », « Grand Est »).</p>
       <p class="aide-t"><b>Locaux</b> : un ou quelques départements, souvent un seul magasin (rayon boucherie, traiteur…).</p>
+      <p class="note">Le total peut dépasser la somme des trois colonnes : certaines fiches ne précisent pas où le produit était vendu.</p>
       <p class="encadre">Plus une enseigne a de magasins, plus elle apparaît dans les rappels. Ce tableau ne dit pas qu'une enseigne est plus sûre qu'une autre.</p>
       <p class="note">Enseignes reconnues dans la liste des distributeurs de chaque fiche, avec au moins 5 rappels sur 12 mois. Les fiches qui renvoient seulement à une liste en PDF ne sont pas comptées.</p>
     </aside>
   </div>
 </Base>
 
+<script>
+  // « Vos enseignes » : celles suivies d'une étoile, et celles trouvées autour
+  // de vous sur la page Près de chez moi. Gardées sur cet appareil seulement.
+  const CLE = "rappelle.enseignes";
+  const CLE_PROCHES = "rappelle.enseignesProches";
+  const lire = <T,>(cle: string, defaut: T): T => {
+    try {
+      return (JSON.parse(localStorage.getItem(cle) ?? "null") as T) ?? defaut;
+    } catch {
+      return defaut;
+    }
+  };
+  const ecrire = (cle: string, v: unknown) => {
+    try {
+      localStorage.setItem(cle, JSON.stringify(v));
+    } catch {
+      /* stockage indisponible : l'étoile reste sans effet durable */
+    }
+  };
+  const fmt = (n: number) => n.toLocaleString("fr-FR");
+  const echapper = (t = "") => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  const lignes = new Map([...document.querySelectorAll<HTMLTableRowElement>("tr[data-slug]")].map((tr) => [tr.dataset.slug!, tr]));
+
+  function afficher() {
+    const suivies: string[] = lire(CLE, []);
+    const proches: { commune?: string; departement?: string; slugs?: string[] } = lire(CLE_PROCHES, {});
+    for (const b of document.querySelectorAll<HTMLButtonElement>("[data-suivre]")) {
+      const oui = suivies.includes(b.dataset.suivre!);
+      b.hidden = false;
+      b.setAttribute("aria-pressed", String(oui));
+      b.textContent = oui ? "★" : "☆";
+    }
+    const slugs = [...new Set([...suivies, ...(proches.slugs ?? [])])].filter((s) => lignes.has(s));
+    const section = document.getElementById("vos-ens")!;
+    const liste = document.getElementById("vos-liste")!;
+    const note = document.getElementById("vos-note")!;
+    section.hidden = false;
+    if (slugs.length === 0) {
+      liste.innerHTML = "";
+      note.innerHTML = `Touchez l'étoile à côté de vos enseignes pour les retrouver ici, ou passez par <a href="/pres-de-chez-moi">Près de chez moi</a>.`;
+      return;
+    }
+    const dep = proches.departement;
+    liste.innerHTML = slugs
+      .map((s) => lignes.get(s)!.dataset)
+      .sort((a, b) => Number(b.encours) - Number(a.encours))
+      .map((d) => {
+        const href = `/enseignes/${d.slug}${dep ? `?dep=${encodeURIComponent(dep)}` : ""}`;
+        return `<li><a href="${href}"><b>${echapper(d.nom)}</b><span><strong>${fmt(Number(d.encours))}</strong> en cours, ${fmt(Number(d.n))} en 12 mois</span></a></li>`;
+      })
+      .join("");
+    note.textContent = proches.commune
+      ? `Enseignes suivies, et celles trouvées autour de ${proches.commune}. Liste gardée sur cet appareil.`
+      : "Enseignes suivies d'une étoile. Liste gardée sur cet appareil.";
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-suivre]");
+    if (!b) return;
+    const suivies: string[] = lire(CLE, []);
+    const slug = b.dataset.suivre!;
+    ecrire(CLE, suivies.includes(slug) ? suivies.filter((s) => s !== slug) : [...suivies, slug]);
+    afficher();
+  });
+  afficher();
+</script>
+
 <style is:global>
+  .vos-ens { margin-bottom: 12px; }
+  .vos-ens h2 { margin: 0 0 6px; }
+  .vos-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  @media (min-width: 760px) { .vos-liste { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } }
+  .vos-liste a { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--filet); border-radius: 10px; text-decoration: none; color: var(--texte); background: var(--papier); }
+  .vos-liste a:hover { border-color: var(--main); background: var(--tint); }
+  .vos-liste b { color: var(--encre); font-size: 16px; }
+  .vos-liste span { font-size: 14px; }
+  .vos-liste strong { color: var(--brique); }
+  .etoile { background: none; border: 0; padding: 0 6px 0 0; font-size: 18px; line-height: 1; color: var(--ocre); cursor: pointer; min-width: 28px; min-height: 28px; vertical-align: -2px; }
+  .etoile[aria-pressed="false"] { color: var(--second); }
   @media (min-width: 1100px) { .ens-grille { grid-template-columns: minmax(0, 1fr) 300px; } }
   .table-l { overflow-x: auto; }
   table.ens { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -55,15 +157,24 @@ const liste = await enseignes();
   table.ens th[scope="row"], table.ens thead th:first-child { text-align: left; }
   table.ens th[scope="row"] a { color: var(--encre); font-weight: 600; }
   table.ens tbody tr:hover { background: var(--tint); }
-  table.ens td.part { width: 110px; }
-  .part-b { display: block; height: 8px; border-radius: 4px; background: var(--ocre-fond); overflow: hidden; }
+  table.ens td.part { width: 140px; vertical-align: middle; }
+  table.ens thead a { color: var(--main); }
+  .part-b { display: flex; gap: 1px; height: 10px; }
   .part-b i { display: block; height: 100%; background: var(--main); }
+  .part-b i.r { background: var(--ocre-filet); }
+  .part-b i.l { background: var(--ocre-fond); box-shadow: inset 0 0 0 1px var(--ocre-filet); }
+  .legende-ens { margin: 0 0 8px; flex-wrap: wrap; }
+  .legende-ens i { width: 10px; height: 10px; margin-left: 6px; }
+  .l-nat { background: var(--main); } .l-reg { background: var(--ocre-filet); } .l-loc { background: var(--ocre-fond); box-shadow: inset 0 0 0 1px var(--ocre-filet); }
   .aide-t { font-size: 14px; margin: 0 0 8px; }
-  .court { display: none; }
+  .appel-local { display: grid; gap: 2px; margin: 0 0 12px; padding: 12px 16px; border-radius: 12px; background: var(--main); color: #fff; text-decoration: none; }
+  .appel-local b { font-size: 17px; }
+  .appel-local span { font-size: 14px; color: var(--sur-main); }
+  .appel-local:hover { background: var(--main-2); }
   @media (max-width: 759px) {
     table.ens { font-size: 13px; }
     table.ens th, table.ens td { padding: 4px 5px; }
-    table.ens .part { display: none; }
-    .long { display: none; } .court { display: inline; }
+    table.ens .zone { display: none; }
+    table.ens td.part { width: 72px; }
   }
 </style>

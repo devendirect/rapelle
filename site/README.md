@@ -19,6 +19,14 @@ npm run build      # construit dist/
 npm start          # lance dist/server/entry.mjs (DATABASE_URL dans l'environnement)
 ```
 
+Le scanner a besoin de la caméra, que les navigateurs n'ouvrent qu'en HTTPS (ou sur `localhost`) :
+pour l'essayer sur un téléphone avant la mise en ligne, passer par le débogage à distance de Chrome
+(redirection de port vers `localhost`) ou servir le site en HTTPS sur le réseau local.
+
+Les miniatures des photos sont générées à la première demande et gardées dans
+`.cache/vignettes` (à changer avec `VIGNETTES_DIR`) : en production, ce dossier doit
+être accessible en écriture par le service.
+
 En production, le site ne devrait lire la base qu'avec un rôle PostgreSQL en lecture seule.
 
 ## Organisation
@@ -29,8 +37,24 @@ src/lib/requetes.ts        toutes les lectures, en SQL paramétré (schéma : ..
 src/lib/reperes.ts         « Suis-je concerné ? » : produits → repères à comparer avec l'emballage
 src/lib/format.ts          mise en forme des textes de la source (dates, libellés, consignes, téléphone)
 src/lib/risques-en-clair.ts familles de risques et explications « en clair »
-src/pages/                 accueil, /rappels (liste, recherche), /rappel/[numero], catégories, risques, marques, enseignes
+src/lib/orthographe.ts     « Vouliez-vous dire » : correction des fautes de frappe sur le vocabulaire des fiches
+src/lib/historique.ts      « ce qui a changé » entre deux versions d'une fiche
+src/lib/ligne.ts           ce qu'une ligne de liste affiche (seulement les exceptions : lieu limité, statut clos)
+src/lib/series.ts          regroupement des rappels d'une même marque publiés le même jour
+src/lib/accents.ts         accents rétablis dans les noms de produits, d'après les formes accentuées des fiches
+src/lib/vignettes.ts       miniatures WebP des photos officielles et Open Food Facts (/vignettes, /vignettes/off)
+src/pages/                 accueil, /rappels (liste, recherche), /rappel/[numero], catégories, risques, marques, enseignes,
+                           à propos, mentions légales, 404, sitemap.xml, robots.txt,
+                           /vignettes/[id].webp (miniatures des photos officielles),
+                           /carte (départements, MapLibre), /etablissements/[id] (marque de salubrité),
+                           /scanner et /mes-produits (code-barres), /flux.xml (flux RSS filtrables), /api/codes
+src/lib/client/            code exécuté dans le navigateur : lecture des codes-barres (BarcodeDetector, ou
+                           ZXing en WebAssembly sur iPhone), « Mes produits » gardés dans le navigateur
+scripts/carte-departements.mjs  génère public/carte/departements.geojson (contours IGN/Etalab, outre-mer en encarts)
 src/styles/global.css      système visuel (piste « Notice ») ; couleur principale provisoire : prune
 ```
 
 Le numéro de fiche passe dans l'adresse avec `_` à la place de `/` : `sr/03006/26` → `/rappel/sr_03006_26`.
+
+Les mentions légales (`src/pages/mentions-legales.astro`) contiennent deux champs à compléter avant la mise en ligne :
+l'éditeur et l'hébergeur.

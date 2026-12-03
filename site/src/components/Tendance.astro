@@ -1,0 +1,25 @@
+---
+// Petite courbe des 12 dernières périodes de 30 jours, la plus récente (celle
+// du nombre affiché à côté) marquée d'un point : on voit d'un coup d'œil si le
+// chiffre du mois est habituel, en hausse ou en baisse.
+interface Props {
+  serie: number[];
+}
+const { serie } = Astro.props;
+const L = 72;
+const H = 20;
+const max = Math.max(1, ...serie);
+const pas = serie.length > 1 ? L / (serie.length - 1) : 0;
+const points = serie.map((n, i) => [i * pas, H - 2 - (n * (H - 4)) / max] as const);
+const dernier = points.at(-1);
+const avant = serie.slice(0, -1);
+const moyenne = avant.length ? Math.round(avant.reduce((t, n) => t + n, 0) / avant.length) : 0;
+const description = `Ces 30 jours : ${serie.at(-1) ?? 0}. En moyenne sur les 11 périodes de 30 jours précédentes : ${moyenne}.`;
+---
+{dernier && (
+  <svg class="tendance" viewBox={`-2 0 ${L + 4} ${H}`} width={L + 4} height={H} role="img" aria-label={description}>
+    <title>{description}</title>
+    <polyline points={points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")} />
+    <circle cx={dernier[0]} cy={dernier[1]} r="2.6" />
+  </svg>
+)}

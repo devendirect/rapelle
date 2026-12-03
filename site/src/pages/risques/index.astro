@@ -1,14 +1,14 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { nombre, nomCategorie } from "../../lib/format.ts";
 import { risques } from "../../lib/requetes.ts";
 import { FAMILLES, ORDRE_FAMILLES } from "../../lib/risques-en-clair.ts";
+import Ligne from "../../components/LigneRisque.astro";
 
 const liste = await risques();
 const parFamille = ORDRE_FAMILLES.map((f) => ({
   cle: f,
   ...(FAMILLES[f] ?? { nom: f, description: "" }),
-  risques: liste.filter((r) => (r.famille ?? "autre") === f).slice(0, 5),
+  risques: liste.filter((r) => (r.famille ?? "autre") === f),
 })).filter((f) => f.risques.length > 0);
 ---
 <Base titre="Risques" rubrique="risques" description="Ce que les produits rappelés peuvent provoquer : bactéries, blessures, substances chimiques, allergènes. Nombre de rappels sur 12 mois.">
@@ -16,7 +16,7 @@ const parFamille = ORDRE_FAMILLES.map((f) => ({
     <div>
       <p class="ariane"><a href="/">Accueil</a> / Risques</p>
       <h1>Risques</h1>
-      <p class="sous">Rappels des 12 derniers mois. Familles regroupées par Rappelle ; une fiche peut citer plusieurs risques.</p>
+      <p class="sous">Ce que les produits rappelés peuvent provoquer, et combien de rappels en 12 mois. Un rappel peut citer plusieurs risques.</p>
     </div>
   </div>
   <div class="grille-risques">
@@ -25,15 +25,14 @@ const parFamille = ORDRE_FAMILLES.map((f) => ({
         <h2>{f.nom}</h2>
         <p class="desc">{f.description}</p>
         <ul class="risques-l num">
-          {f.risques.map((r) => (
-            <li>
-              <a href={`/risques/${r.slug}`}>
-                <span class="nom">{r.nom}</span><span class="n">{nombre(r.n)}</span>
-                <span class="sous-l">{nombre(r.enCours)} en cours{r.categoriePrincipale && `, surtout ${nomCategorie(r.categoriePrincipale).toLowerCase()}`}</span>
-              </a>
-            </li>
-          ))}
+          {f.risques.slice(0, 5).map((r) => <Ligne r={r} />)}
         </ul>
+        {f.risques.length > 5 && (
+          <details class="autres-r">
+            <summary>{f.risques.length - 5 === 1 ? "1 autre risque" : `Les ${f.risques.length - 5} autres risques`}</summary>
+            <ul class="risques-l num">{f.risques.slice(5).map((r) => <Ligne r={r} />)}</ul>
+          </details>
+        )}
       </section>
     ))}
   </div>
@@ -51,5 +50,6 @@ const parFamille = ORDRE_FAMILLES.map((f) => ({
   .risques-l a:hover { background: var(--tint); }
   .risques-l .nom { color: var(--main); font-weight: 600; }
   .risques-l .n { font-weight: 700; }
-  .risques-l .sous-l { grid-column: 1 / -1; font-size: 12px; color: var(--second); }
+  .risques-l .sous-l { grid-column: 1 / -1; font-size: 13px; color: var(--second); }
+  .autres-r summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--main); padding: 6px 0 2px; border-top: 1px solid var(--filet); }
 </style>

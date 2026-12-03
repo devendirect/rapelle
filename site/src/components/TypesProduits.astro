@@ -1,0 +1,23 @@
+---
+// Répartition courte en une phrase (types de produits ou risques d'une marque,
+// d'un établissement) : peu d'éléments et de petits nombres, une phrase se lit
+// mieux qu'un graphique. « Viandes (5), plats préparés et snacks (1). »
+import { nombre, nomSousCategorie } from "../lib/format.ts";
+
+interface Props {
+  produits: { nom: string; n: number; slug?: string }[];
+  /** Les noms sont des risques (déjà lisibles) plutôt que des types de produits. */
+  risques?: boolean;
+}
+const { produits, risques = false } = Astro.props;
+const lisible = (nom: string) => (risques ? nom : nomSousCategorie(nom));
+const noms = produits.map((p, i) => (i === 0 || risques ? lisible(p.nom) : lisible(p.nom).toLowerCase()));
+const href = (p: { slug?: string }) => (risques && p.slug ? `/risques/${p.slug}` : undefined);
+---
+{produits.length > 0 && (
+  <p class="types-p num">
+    {produits.length === 1
+      ? <>{href(produits[0]!) ? <a href={href(produits[0]!)}>{noms[0]}</a> : noms[0]}.</>
+      : <>{produits.map((p, i) => <>{i > 0 && ", "}{href(p) ? <a href={href(p)}>{noms[i]}</a> : noms[i]} ({nombre(p.n)})</>)}.</>}
+  </p>
+)}

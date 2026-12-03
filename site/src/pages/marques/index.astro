@@ -1,12 +1,46 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { nombre } from "../../lib/format.ts";
-import { marquesParLettre } from "../../lib/requetes.ts";
+import { marquesNonCurees, marquesParLettre, marquesRecentes } from "../../lib/requetes.ts";
 
 const LETTRES = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 const demandee = (Astro.url.searchParams.get("lettre") ?? "A").toUpperCase();
 const lettre = LETTRES.includes(demandee) ? demandee : "A";
-const marques = await marquesParLettre(lettre);
+const [curees, autres, recentes] = await Promise.all([marquesParLettre(lettre), marquesNonCurees(lettre), marquesRecentes()]);
+// Les marques sans fiche dédiée mènent à la recherche sur leur nom ; on écarte
+// celles qui doublonnent une marque curée.
+const cle = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// Variantes d'une même marque : « b&m », « b&m france », « b&m france sas ».
+const racine = (t: string) => cle(t).replace(/\b(sas|sasu|sarl|eurl|sa|s a|gmbh|ltd|limited|inc|srl|spa|bv|co|france|europe)\b/g, " ").replace(/\s+/g, " ").trim();
+const dejaVues = new Set(curees.flatMap((m) => [cle(m.nom), racine(m.nom)]));
+const regroupees = new Map<string, { nom: string; n: number; enCours: number }>();
+for (const m of autres) {
+  const r = racine(m.nom) || cle(m.nom);
+  if (dejaVues.has(r) || dejaVues.has(cle(m.nom))) continue;
+  const deja = regroupees.get(r);
+  if (!deja) regroupees.set(r, { ...m });
+  else {
+    // Le nom le plus court sert de libellé et de recherche : il retrouve toutes les variantes.
+    if (m.nom.length < deja.nom.length) deja.nom = m.nom;
+    deja.n += m.n;
+    deja.enCours += m.enCours;
+  }
+}
+// Majuscule à chaque mot, sauf les petits mots de liaison (« Abc de la Nature »).
+const PETITS = new Set(["de", "du", "des", "la", "le", "les", "et", "en", "au", "aux", "sur", "pour", "by"]);
+const capitale = (mot: string) => mot.charAt(0).toUpperCase() + mot.slice(1);
+const majuscules = (t: string) =>
+  t.replace(/(^|[\s-])(\p{L}[\p{L}']*)/gu, (_x, s: string, mot: string) => {
+    if (!s) return capitale(mot);
+    if (PETITS.has(mot.toLowerCase())) return s + mot.toLowerCase();
+    // « L'eau » → « l'Eau », « D'antan » → « d'Antan ».
+    const elision = /^([ld]')(\p{L}.*)$/iu.exec(mot);
+    return s + (elision ? elision[1]!.toLowerCase() + capitale(elision[2]!) : capitale(mot));
+  });
+const marques = [
+  ...curees.map((m) => ({ ...m, href: `/marques/${m.slug}` })),
+  ...[...regroupees.values()].map((m) => ({ slug: "", nom: majuscules(m.nom), n: m.n, enCours: m.enCours, distributeur: null, href: `/rappels?q=${encodeURIComponent(m.nom)}` })),
+].sort((a, b) => cle(a.nom).localeCompare(cle(b.nom), "fr"));
 const tiers = Math.ceil(marques.length / 3);
 const colonnes = [marques.slice(0, tiers), marques.slice(tiers, 2 * tiers), marques.slice(2 * tiers)];
 ---
@@ -15,19 +49,29 @@ const colonnes = [marques.slice(0, tiers), marques.slice(tiers, 2 * tiers), marq
     <div>
       <p class="ariane"><a href="/">Accueil</a> / Marques</p>
       <h1>Marques</h1>
-      <p class="sous">Les marques citées dans un rappel depuis 2021, par ordre alphabétique. Pour une marque absente, utilisez la recherche.</p>
+      <p class="sous">Tous les rappels d'une marque, depuis 2021.</p>
     </div>
-    <form class="filtre-marque" role="search" action="/rappels">
-      <label class="sr" for="fm">Chercher une marque</label>
-      <input id="fm" name="q" type="search" placeholder="Chercher une marque" />
-    </form>
   </div>
+  <form class="recherche filtre-marque" role="search" action="/rappels">
+    <label class="sr" for="fm">Chercher une marque</label>
+    <input id="fm" name="q" type="search" placeholder="Nom de la marque, par exemple Lactalis" />
+    <button type="submit">Chercher</button>
+  </form>
+  {recentes.length > 0 && (
+    <section class="rubrique recentes-m" aria-labelledby="t-rec">
+      <h2 id="t-rec">Rappelées ces 30 derniers jours</h2>
+      <ul class="puces-m">
+        {recentes.map((m) => <li><a href={`/marques/${m.slug}`}>{m.nom}{m.n > 1 && <span class="num">&nbsp;({m.n})</span>}</a></li>)}
+      </ul>
+    </section>
+  )}
+  <h2 class="titre-annuaire">Toutes les marques, de A à Z</h2>
   <nav class="lettres" aria-label="Marques par lettre">
     {LETTRES.map((l) => <a href={`/marques?lettre=${l}`} aria-current={l === lettre ? "page" : undefined}>{l}</a>)}
   </nav>
   <section class="rubrique" aria-labelledby="t-l">
     <div class="entete-r">
-      <h2 id="t-l">Marques en {lettre}</h2>
+      <h3 id="t-l" class="h2-annuaire">Marques en {lettre}</h3>
       <span class="compte num">{nombre(marques.length)} {marques.length > 1 ? "marques" : "marque"}</span>
     </div>
     {marques.length > 0
@@ -37,10 +81,10 @@ const colonnes = [marques.slice(0, tiers), marques.slice(tiers, 2 * tiers), marq
             <ul class="annuaire num">
               {col.map((m) => (
                 <li>
-                  <a href={`/marques/${m.slug}`}>
+                  <a href={m.href}>
                     <span class="nom">{m.nom}{m.distributeur && <span class="mdd" title={`Marque de distributeur : ${m.distributeur}`}>distributeur</span>}</span>
                     <span class="n">{nombre(m.n)}</span>
-                    <span class:list={["ec", { zero: m.enCours === 0 }]}>{m.enCours > 0 ? `${nombre(m.enCours)} en cours` : "aucun en cours"}</span>
+                    <span class="ec">{m.enCours > 0 ? `${nombre(m.enCours)} en cours` : ""}</span>
                   </a>
                 </li>
               ))}
@@ -48,19 +92,27 @@ const colonnes = [marques.slice(0, tiers), marques.slice(tiers, 2 * tiers), marq
           ))}
         </div>
       )
-      : <p>Aucune marque curée en {lettre} pour l'instant.</p>}
-    <p class="note">Un grand nombre de rappels ne veut pas dire qu'une marque est moins sûre : il dépend surtout du nombre de produits vendus. « Distributeur » signale une marque propre à une enseigne.</p>
+      : <p>Aucune marque en {lettre} citée dans au moins deux rappels. Utilisez la recherche pour une marque plus rare.</p>}
+    <p class="note">Marques citées dans au moins deux rappels ; pour une marque plus rare, utilisez la recherche. Un grand nombre de rappels ne veut pas dire qu'une marque est moins sûre : il dépend surtout du nombre de produits vendus. « Distributeur » signale une marque propre à une enseigne.</p>
   </section>
 </Base>
 
 <style is:global>
-  .filtre-marque input { min-height: 42px; width: 280px; max-width: 100%; padding: 0 12px; border: 2px solid var(--encre); border-radius: 10px; font-size: 15px; }
+  .filtre-marque { max-width: 640px; margin: 0 0 14px; }
+  .recentes-m { margin-bottom: 16px; }
+  .recentes-m h2 { margin: 0 0 8px; }
+  .puces-m { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .puces-m a { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--filet); background: var(--papier); color: var(--encre); text-decoration: none; font-size: 14px; }
+  .puces-m a:hover { border-color: var(--main); background: var(--tint); }
+  .puces-m span { color: var(--second); }
+  .titre-annuaire { font-size: 18px; margin: 4px 0 8px; }
+  .lettres a { min-width: 40px; min-height: 40px; }
   .lettres { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; }
   .lettres a { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--papier); border: 1px solid var(--filet); text-decoration: none; color: var(--encre); font-weight: 600; }
   .lettres a:hover { background: var(--tint); }
   .lettres a[aria-current="page"] { background: var(--main); border-color: var(--main); color: #fff; }
   .entete-r { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-  .entete-r h2 { margin: 0; }
+  .entete-r h2, .entete-r .h2-annuaire { margin: 0; font-size: 17px; }
   .cols-annuaire { display: grid; gap: 0 28px; }
   @media (min-width: 900px) { .cols-annuaire { grid-template-columns: repeat(3, 1fr); } }
   .annuaire { list-style: none; margin: 0; padding: 0; }
@@ -68,7 +120,6 @@ const colonnes = [marques.slice(0, tiers), marques.slice(tiers, 2 * tiers), marq
   .annuaire li:first-child a { border-top: 0; }
   .annuaire a:hover { background: var(--tint); }
   .annuaire .n { font-weight: 700; min-width: 2ch; text-align: right; }
-  .annuaire .ec { font-size: 12px; color: var(--ocre); min-width: 80px; text-align: right; }
-  .annuaire .ec.zero { color: var(--second); }
+  .annuaire .ec { font-size: 13px; color: var(--brique); min-width: 80px; text-align: right; }
   .mdd { margin-left: 6px; font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--tint); color: var(--main); border: 1px solid var(--tint-filet); vertical-align: 1px; }
 </style>

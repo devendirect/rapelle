@@ -1,8 +1,9 @@
 ---
 import Histogramme from "../../components/Histogramme.astro";
 import PageDetail from "../../components/PageDetail.astro";
+import TypesProduits from "../../components/TypesProduits.astro";
 import Base from "../../layouts/Base.astro";
-import { nombre, nomSousCategorie } from "../../lib/format.ts";
+import { dateLongue, nombre } from "../../lib/format.ts";
 import { marque } from "../../lib/requetes.ts";
 
 const slug = Astro.params.slug ?? "";
@@ -10,7 +11,6 @@ const m = await marque(slug);
 if (!m) return new Response(null, { status: 404 });
 const anneeEnCours = String(new Date().getFullYear());
 const barres = m.parAnnee.map((a) => ({ cle: a.annee, libelle: `${a.annee} (${a.n})`, n: a.n }));
-const maxP = Math.max(1, ...m.produits.map((p) => p.n));
 ---
 <Base titre={m.nom} rubrique="marques" description={`${m.nom} : ${m.n} rappels de produits depuis ${m.depuis ?? 2021}, dont ${m.enCours} en cours.`}>
   <div class="page-tete">
@@ -23,9 +23,10 @@ const maxP = Math.max(1, ...m.produits.map((p) => p.n));
       </p>
     </div>
   </div>
-  <PageDetail filtre={{ marque: slug }} params={{ marque: slug }} sansMarque>
+  <PageDetail filtre={{ marque: slug }} params={{ marque: slug }} sansMarque listeDAbord>
     <h2>En chiffres</h2>
-    <div class="chiffre"><b>{nombre(m.n)}</b><span>rappels depuis {m.depuis}, dont {nombre(m.enCours)} encore en cours</span></div>
+    <div class="chiffre"><b>{nombre(m.n)}</b><span>{m.n > 1 ? "rappels" : "rappel"} depuis {m.depuis}, dont {nombre(m.enCours)} encore en cours</span></div>
+    {m.dernier && <p class="dernier-r">Dernier rappel le {dateLongue(m.dernier)}.</p>}
     {barres.length > 1 && (
       <>
         <h3 class="petit-titre">Par année</h3>
@@ -34,11 +35,13 @@ const maxP = Math.max(1, ...m.produits.map((p) => p.n));
       </>
     )}
     <h3 class="petit-titre">Produits concernés</h3>
-    <ul class="repartition num">
-      {m.produits.map((p) => (
-        <li><span><span>{nomSousCategorie(p.nom)}</span><span class="n">{nombre(p.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((p.n * 100) / maxP))}%`}></i></span></span></li>
-      ))}
-    </ul>
+    <TypesProduits produits={m.produits} />
+    {m.risques.length > 0 && (
+      <>
+        <h3 class="petit-titre">Pour quels risques</h3>
+        <TypesProduits produits={m.risques} risques />
+      </>
+    )}
   </PageDetail>
 </Base>
 

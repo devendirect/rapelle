@@ -1,0 +1,43 @@
+---
+// Liste de parts : chaque ligne montre un nombre et sa part du total, avec un
+// trait de longueur proportionnelle à cette part (échelle fixe de 0 à 100 %,
+// pour que deux listes se comparent). Un repère facultatif marque la part
+// observée ailleurs (par exemple la moyenne de toutes les enseignes).
+import { nombre, pourcent } from "../lib/format.ts";
+
+export interface Part {
+  nom: string;
+  n: number;
+  href?: string;
+  /** Part de référence, en %, marquée d'un repère vertical. */
+  reference?: number;
+}
+interface Props {
+  parts: Part[];
+  total: number;
+  /** Texte du repère, lu par les lecteurs d'écran (« moyenne des enseignes »). */
+  libelleReference?: string;
+}
+const { parts, total, libelleReference = "référence" } = Astro.props;
+const part = (n: number) => (n * 100) / Math.max(1, total);
+---
+<ul class="parts num">
+  {parts.map((p) => {
+    const Tag = p.href ? "a" : "span";
+    const pc = part(p.n);
+    return (
+      <li>
+        <Tag href={p.href} class="parts-l">
+          <span class="parts-nom">{p.nom}</span>
+          <span class="parts-n">{nombre(p.n)}</span>
+          <span class="parts-pc">{pourcent(pc)}</span>
+          <span class="parts-b" aria-hidden="true">
+            <i style={`width:${Math.min(100, pc)}%`}></i>
+            {p.reference !== undefined && <b style={`left:${Math.min(100, p.reference)}%`}></b>}
+          </span>
+          {p.reference !== undefined && <span class="sr">{libelleReference} : {pourcent(p.reference)}</span>}
+        </Tag>
+      </li>
+    );
+  })}
+</ul>

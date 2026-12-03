@@ -1,6 +1,7 @@
 ---
 import Histogramme from "../../components/Histogramme.astro";
-import LigneRappel from "../../components/LigneRappel.astro";
+import ListeRappels from "../../components/ListeRappels.astro";
+import Parts from "../../components/Parts.astro";
 import Base from "../../layouts/Base.astro";
 import { nombre } from "../../lib/format.ts";
 import { enseigne, listeRappels } from "../../lib/requetes.ts";
@@ -10,59 +11,72 @@ const e = await enseigne(slug);
 if (!e || !e.chiffres) return new Response(null, { status: 404 });
 const c = e.chiffres;
 const dep = Astro.url.searchParams.get("dep") ?? "";
-const local = dep
-  ? await listeRappels({ statut: "tous", periode: "12m", tri: "recent", page: 1, enseigne: slug, departement: dep, localSeulement: true })
-  : null;
+// Sans département choisi, on montre les derniers rappels locaux de toute la
+// France : chaque ligne indique son lieu.
+const local = await listeRappels({ statut: "tous", periode: "12m", tri: "recent", page: 1, enseigne: slug, localSeulement: true, ...(dep ? { departement: dep } : {}) });
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const barres = e.parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.slice(5)) - 1] ?? m.mois, n: m.n }));
-const maxR = Math.max(1, ...e.risquesPrincipaux.map((r) => r.n));
-const partNationale = Math.round((c.nationaux * 100) / Math.max(1, c.n));
-const nomDep = e.departements.find((d) => d.code === dep)?.nom;
+const pct = (n: number) => (n * 100) / Math.max(1, c.n);
+const depChoisi = e.departements.find((d) => d.code === dep);
+const nomDep = depChoisi?.nom;
 ---
 <Base titre={e.nom} rubrique="enseignes" description={`Produits rappelés vendus chez ${e.nom} : ${c.n} rappels en 12 mois. Choisissez votre département pour voir vos magasins.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/enseignes">Enseignes</a> / {e.nom}</p>
       <h1>{e.nom}</h1>
-      <p class="sous">Les produits rappelés vendus dans au moins un magasin de l'enseigne. Choisissez votre département pour voir les rappels de vos magasins.</p>
+      <p class="sous">Les produits rappelés vendus dans au moins un magasin {e.nom}. Choisissez votre département pour voir les rappels de vos magasins.</p>
     </div>
   </div>
   <div class="deux large">
     <section class="rubrique" aria-label="En chiffres">
       <h2>En chiffres</h2>
       <div class="chiffre"><b>{nombre(c.n)}</b><span>rappels en 12 mois, dont {nombre(c.enCours)} encore en cours</span></div>
-      <div class="nat-loc" role="img" aria-label={`${c.nationaux} rappels partout en France, ${c.locaux} rappels locaux`}><i style={`width:${partNationale}%`}></i></div>
-      <div class="nat-leg num"><span><i class="l-nat"></i>Partout en France : {nombre(c.nationaux)}</span><span><i class="l-loc"></i>Locaux : {nombre(c.locaux)}</span></div>
+      {e.magasinsTotal > 0 && (
+        <p class="magasins-e num">
+          {nombre(e.magasinsTotal)} magasins connus en France{depChoisi && e.magasinsParDepartement.get(dep) ? <>, dont {nombre(e.magasinsParDepartement.get(dep)!)} dans le département ({dep})</> : ""}.
+          {" "}<a href="/pres-de-chez-moi">Les rappels près de chez moi</a>
+        </p>
+      )}
+      <div class="nat-loc" role="img" aria-label={`${c.nationaux} rappels partout en France, ${c.regionaux} régionaux, ${c.locaux} locaux`}><i style={`width:${pct(c.nationaux)}%`}></i><i class="r" style={`width:${pct(c.regionaux)}%`}></i></div>
+      <div class="nat-leg num"><span><i class="l-nat"></i>Partout en France : {nombre(c.nationaux)}</span><span><i class="l-reg"></i>Régionaux : {nombre(c.regionaux)}</span><span><i class="l-loc"></i>Locaux : {nombre(c.locaux)}</span></div>
       <h3 class="petit-titre">Rappels par mois</h3>
       <Histogramme valeurs={barres} description="Rappels par mois sur les 12 derniers mois" />
       <h3 class="petit-titre">Principaux risques</h3>
-      <ul class="repartition num">
-        {e.risquesPrincipaux.map((r) => (
-          <li><a href={`/risques/${r.slug}`}><span>{r.nom}</span><span class="n">{nombre(r.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((r.n * 100) / maxR))}%`}></i></span></a></li>
-        ))}
-      </ul>
+      <Parts
+        total={c.n}
+        libelleReference="Toutes enseignes confondues"
+        parts={e.risquesPrincipaux.map((r) => ({ nom: r.nom, n: r.n, href: `/risques/${r.slug}`, reference: r.reference }))}
+      />
+      <p class="note legende-ref"><i aria-hidden="true"></i>Part des rappels de l'enseigne ; le repère montre la part, toutes enseignes confondues.</p>
     </section>
-    <section class="rubrique lignes" aria-labelledby="t-dep">
+    <section class="rubrique lignes ens-liste" aria-labelledby="t-dep">
       <div class="entete">
-        <h2 id="t-dep">{dep ? `Rappels locaux : ${nomDep ?? dep}` : "Rappels dans votre département"}</h2>
+        <h2 id="t-dep">{dep ? `Rappels locaux en ${nomDep ?? dep}` : "Derniers rappels locaux"}</h2>
         <form method="get" class="dep">
-          <label class="sr" for="dep">Département</label>
+          <label for="dep">Votre département</label>
           <select id="dep" name="dep" onchange="this.form.requestSubmit()">
             <option value="">Choisir un département</option>
-            {e.departements.map((d) => <option value={d.code} selected={d.code === dep}>{d.nom} ({d.code}), {d.n} {d.n > 1 ? "rappels locaux" : "rappel local"}</option>)}
+            {e.departements.map((d) => {
+              const total = d.locaux + d.regionaux;
+              return <option value={d.code} selected={d.code === dep}>{d.nom} ({d.code}) : {total === 0 ? "aucun" : total}</option>;
+            })}
           </select>
           <noscript><button type="submit">Voir</button></noscript>
         </form>
       </div>
-      {local
-        ? local.rappels.length > 0
-          ? local.rappels.map((r) => <LigneRappel rappel={r} />)
-          : <p class="compte">Aucun rappel local dans ce département ces 12 derniers mois.</p>
-        : <p class="compte">Choisissez un département pour voir les rappels qui ne concernaient que certains magasins.</p>}
+      {!dep && <p class="compte">Toute la France. Choisissez votre département pour ne garder que vos magasins.</p>}
+      {local.rappels.length > 0
+        ? <ListeRappels rappels={local.rappels.slice(0, dep ? undefined : 8).map((r) => ({ ...r, enseignes: r.enseignes.filter((n) => n !== e.nom) }))} />
+        : <p class="compte">Aucun rappel limité à {dep ? "ce département ou à sa région" : "certains magasins"} ces 12 derniers mois.</p>}
+      {depChoisi && depChoisi.regionaux > 0 && (
+        <p class="note">Dont {nombre(depChoisi.regionaux)} {depChoisi.regionaux > 1 ? "rappels régionaux" : "rappel régional"}, vendus dans toute la région : le lieu indiqué sur chaque ligne le précise.</p>
+      )}
       <p class="encadre" style="margin-top:10px">
         À cela s'ajoutent les <b>{nombre(c.nationaux)} rappels vendus partout en France</b>, qui concernent aussi vos magasins.
-        <a href={`/rappels?enseigne=${slug}&statut=tous`}>Les voir</a>
+        <a href={`/rappels?enseigne=${slug}`}>Voir les rappels en cours chez {e.nom}</a>
       </p>
+      <p class="lien-flux"><a href={`/flux.xml?${new URLSearchParams({ enseigne: slug, ...(dep ? { dep, local: "1" } : {}) })}`}>Suivre ces rappels avec un lecteur de flux (RSS)</a></p>
     </section>
   </div>
 </Base>
@@ -72,6 +86,12 @@ const nomDep = e.departements.find((d) => d.code === dep)?.nom;
   .nat-loc i { display: block; height: 100%; background: var(--main); }
   .nat-leg { display: flex; gap: 16px; font-size: 13px; color: var(--texte); flex-wrap: wrap; }
   .nat-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-  .l-nat { background: var(--main); } .l-loc { background: var(--ocre-fond); border: 1px solid var(--ocre-filet); }
+  .nat-loc { display: flex; }
+  .magasins-e { font-size: 13.5px; margin: 0 0 10px; color: var(--texte); }
+  .nat-loc i.r { background: var(--ocre-filet); }
+  .l-nat { background: var(--main); } .l-reg { background: var(--ocre-filet); } .l-loc { background: var(--ocre-fond); border: 1px solid var(--ocre-filet); }
+  @media (max-width: 1099px) { .ens-liste { order: -1; } }
+  .dep { display: grid; gap: 3px; }
+  .dep label { font-size: 13px; font-weight: 600; color: var(--encre); }
   .dep select { min-height: 36px; border: 1px solid var(--filet); border-radius: 8px; padding: 0 8px; font-size: 14px; background: #fff; color: var(--encre); max-width: 100%; }
 </style>

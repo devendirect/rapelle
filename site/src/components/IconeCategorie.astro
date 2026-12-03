@@ -1,0 +1,25 @@
+---
+// Icône d'une catégorie de produits (même dessin que le logo : grille de 32,
+// trait arrondi, sans couleur propre : elle prend la couleur du texte).
+interface Props {
+  slug: string;
+  taille?: number;
+  class?: string;
+}
+const { slug, taille = 24, class: classe } = Astro.props;
+
+const DESSINS: Record<string, string> = {
+  alimentation: `<path d="M16 10.5c-2.2-1.7-5.3-2.1-7.6-.6-3.4 2.2-3.9 7-2.3 11.4 1.6 4.5 4.8 7.3 7.4 6.9 1-.2 1.6-.7 2.5-.7s1.5.5 2.5.7c2.6.4 5.8-2.4 7.4-6.9 1.6-4.4 1.1-9.2-2.3-11.4-2.3-1.5-5.4-1.1-7.6.6Z"/><path d="M16 10.5c0-2.6.7-4.6 2.4-6.2"/><path d="M18.5 7.2c1.6.6 3.7.3 4.9-1.2-1.6-1.2-3.8-1.2-4.9 1.2Z"/>`,
+  "automobiles-et-moyens-de-deplacement": `<path d="M6.2 22H4.5a1.5 1.5 0 0 1-1.5-1.5v-3.7a2 2 0 0 1 .6-1.4L8 11h11.5l5.5 5.2 2.3.5a2 2 0 0 1 1.7 2v1.8a1.5 1.5 0 0 1-1.5 1.5h-1.7"/><path d="M11.8 22h8.4"/><circle cx="9" cy="22" r="2.8"/><circle cx="23" cy="22" r="2.8"/><path d="M9 16h15"/>`,
+  "bebes-enfants-hors-alimentaire": `<path d="M13.6 8.2V6.4a2.4 2.4 0 0 1 4.8 0v1.8"/><path d="M10 8.2h12v3.6H10Z"/><path d="M10.8 11.8h10.4v13a3.6 3.6 0 0 1-3.6 3.6h-3.2a3.6 3.6 0 0 1-3.6-3.6Z"/><path d="M14.5 17h3M14.5 21.5h3"/>`,
+  "maison-habitat": `<path d="M4.5 14.5 16 5l11.5 9.5"/><path d="M8 12v15.5h16V12"/><path d="M13.5 27.5V20h5v7.5"/>`,
+  "appareils-electriques-outils": `<path d="M11.5 4v6M20.5 4v6"/><path d="M8 10h16v4.5a8 8 0 0 1-16 0Z"/><path d="M16 22.5V28"/>`,
+  "hygiene-beaute": `<path d="M10.5 14h11v11.5a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3Z"/><path d="M14 14v-4h4v4"/><path d="M16 10V5.5h5"/><path d="M13.5 19h5"/>`,
+  "vetements-mode-epi": `<path d="M11.3 4.5 4 8.2l2.6 6.2 3.1-1.3v14.4h12.6V13.1l3.1 1.3L28 8.2l-7.3-3.7c-.8 2.1-2.6 3.4-4.7 3.4s-3.9-1.3-4.7-3.4Z"/>`,
+  autres: `<path d="M16 4 27 9.5v13L16 28 5 22.5v-13Z"/><path d="M5 9.5 16 15l11-5.5"/><path d="M16 15v13"/>`,
+  "sports-loisirs": `<circle cx="16" cy="16" r="12"/><path d="M16 4v24M4 16h24"/><path d="M8.2 6.9c3.4 3.6 3.4 14.6 0 18.2M23.8 6.9c-3.4 3.6-3.4 14.6 0 18.2"/>`,
+  "equipements-de-communication": `<rect x="9" y="3.5" width="14" height="25" rx="3"/><path d="M14.5 24h3"/>`,
+};
+const dessin = DESSINS[slug] ?? DESSINS.autres;
+---
+<svg class:list={["icone-cat", classe]} viewBox="0 0 32 32" width={taille} height={taille} aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" set:html={dessin} />

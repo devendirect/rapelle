@@ -9,7 +9,7 @@ const { code } = Astro.props;
 const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
 const R = L.map((c) => c.replace(/./g, (b) => (b === "0" ? "1" : "0")));
 const G = R.map((c) => [...c].reverse().join(""));
-const PARITE = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLG", "LGLGGL", "LGLGLG", "LGGLGL"];
+const PARITE = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
 
 const ean = /^\d{13}$/.test(code) ? code : null;
 let barres: { x: number; h: number }[] = [];

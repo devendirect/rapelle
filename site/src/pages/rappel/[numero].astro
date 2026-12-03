@@ -1,4 +1,5 @@
 ---
+import IconeConsigne from "../../components/IconeConsigne.astro";
 import Ean13 from "../../components/Ean13.astro";
 import Base from "../../layouts/Base.astro";
 import {
@@ -8,23 +9,58 @@ import {
   dateCourte,
   dateLongue,
   libelleProduit,
+  motifLisible,
   nomCategorie,
   nomMarque,
   nomSousCategorie,
+  sansCapitales,
   paragraphes,
-  premierePhrase,
+  couper,
   telephone,
   urlVersNumero,
+  nomEtablissement,
+  numeroAgrement,
+  urlEtablissement,
 } from "../../lib/format.ts";
+import { accentuer, dictionnaireAccents } from "../../lib/accents.ts";
 import { construireReperes } from "../../lib/reperes.ts";
+import { EN_CLAIR } from "../../lib/risques-en-clair.ts";
 import { fiche as chargerFiche } from "../../lib/requetes.ts";
 
 const numero = urlVersNumero(Astro.params.numero ?? "");
 const donnees = await chargerFiche(numero);
 if (!donnees) return new Response(null, { status: 404, statusText: "Fiche introuvable" });
-const { fiche: f, produits, risques, enseignes, departements, evenements } = donnees;
+const { fiche: f, produits, risques, enseignes, departements, evenements, historique, etablissements, alertesEurope, zones } = donnees;
+// Classement sanitaire des zones conchylicoles, par groupe de coquillages.
+const SENS_CLASSEMENT: Record<string, string> = {
+  A: "consommation directe possible",
+  B: "vente après purification",
+  C: "vente après reparcage de longue durée",
+  NC: "zone non classée, récolte interdite",
+};
+const GROUPES: [keyof (typeof zones)[number], string][] = [
+  ["classementG3", "Huîtres, moules"],
+  ["classementG2", "Palourdes, coques"],
+  ["classementG1", "Bulots, oursins"],
+];
+const PETITS_MOTS_ZONE = new Set(["de", "du", "des", "la", "le", "les", "et", "en", "sur", "aux", "au"]);
+const nomZone = (n: string) =>
+  n
+    .toLowerCase()
+    .replace(/(^|[\s-])([dl]')?(\p{L}+)/gu, (_m, sep: string, elision: string | undefined, mot: string) =>
+      sep && !elision && PETITS_MOTS_ZONE.has(mot) ? sep + mot : sep + (elision ?? "") + mot.charAt(0).toUpperCase() + mot.slice(1),
+    );
+const MOIS_ANGLAIS: Record<string, string> = {
+  January: "janvier", February: "février", March: "mars", April: "avril", May: "mai", June: "juin",
+  July: "juillet", August: "août", September: "septembre", October: "octobre", November: "novembre", December: "décembre",
+};
+const arreteLisible = (a: string) => a.replace(/^Arrêté du /, "").replace(/\b([A-Z][a-z]+)\b/g, (m) => MOIS_ANGLAIS[m] ?? m);
+const geometriesZones = zones.filter((z) => z.geometrie).map((z) => ({ type: "Feature", properties: { code: z.code }, geometry: z.geometrie }));
+const paysEurope = [...new Set(alertesEurope.map((a) => a.paysNotifiant).filter((p): p is string => !!p))];
 
-const titre = libelleProduit(f.libelle);
+// Certains libellés font 250 caractères : le titre est coupé, le texte complet reste dans « Modèles ».
+const libelleComplet = libelleProduit(accentuer(f.libelle, await dictionnaireAccents()));
+const titre = couper(libelleComplet, 110);
 const marque = nomMarque(f.marque, f.marqueTexte);
 const alimentaire = f.categorie === "alimentation";
 const vehicule = f.categorie === "automobiles-et-moyens-de-deplacement";
@@ -54,7 +90,16 @@ const etat =
         };
 
 // ------------------------------------------------------------ suis-je concerné
-const r = construireReperes(produits, { plagesVin: f.plagesVin, lienListe: f.lienListeProduits ?? f.lienAffichette });
+const produitsUtiles = produits.map((p) => (p.gtin && /^0+$/.test(p.gtin) ? { ...p, gtin: null, gtinValide: false } : p));
+const r = construireReperes(produitsUtiles, { plagesVin: f.plagesVin, lienListe: f.lienListeProduits ?? f.lienAffichette, modeles: f.modeles });
+// Où chercher chaque repère sur l'emballage (ou ailleurs pour un véhicule).
+const OU: Record<string, string> = {
+  code: "Sous les barres, au dos ou sous l'emballage.",
+  lot: alimentaire ? "Souvent imprimé près de la date, sur le côté, le dessous ou l'opercule." : "Sur l'étiquette du produit, la notice ou l'emballage, souvent avec « LOT ».",
+  date: alimentaire ? "Sur le dessus, le côté ou l'opercule, souvent avec le lot." : "Sur l'emballage ou le ticket de caisse.",
+  texte: vehicule ? "Sur la carte grise, rubrique E." : "Sur la page de la commande ou l'emballage.",
+};
+const PLACEHOLDER: Record<string, string> = { code: "13 chiffres", lot: "Le numéro après « LOT »", date: "jj/mm/aaaa", texte: "Tel qu'il est écrit" };
 
 // ------------------------------------------------------------ que faire
 const gestes = consignes(f.conduites);
@@ -70,25 +115,50 @@ const ventes =
       : null;
 const vraiesEnseignes = enseignes.filter((e) => e.type === "enseigne");
 const points = vraiesEnseignes.flatMap((e) => e.pointsDeVente ?? []).map(capitaliser);
+// Les régions citées s'affichent par leur nom ; seuls les départements cités en
+// dehors de ces régions sont ajoutés (« Nouvelle-Aquitaine, Loiret (45) »).
+const deptsHorsRegions = departements.filter((d) => !d.parRegion && !f.regions.includes(d.region));
+const morceauxOu = [
+  ...f.regions,
+  ...(deptsHorsRegions.length === 0
+    ? []
+    : deptsHorsRegions.length <= 3
+      ? deptsHorsRegions.map((d) => `${d.nom} (${d.code})`)
+      : deptsHorsRegions.length <= 12
+        ? deptsHorsRegions.map((d) => d.nom)
+        : [`${deptsHorsRegions.length} départements`]),
+];
 const ou = f.franceEntiere
   ? "France entière"
-  : departements.length > 0
-    ? departements.length <= 3
-      ? departements.map((d) => `${d.nom} (${d.code})`).join(", ")
-      : `${departements.length} départements`
+  : morceauxOu.length > 0
+    ? morceauxOu.join(", ")
     : f.zoneTexte
       ? capitaliser(f.zoneTexte)
       : "Non précisé";
+// Modèles et références : utiles hors alimentation (véhicules, jouets) ; le libellé complet
+// y figure quand le titre a été coupé.
+const memeTexte = (x: string, y: string) => x.toLowerCase().replace(/\W+/g, "") === y.toLowerCase().replace(/\W+/g, "");
+const modelesAffiches =
+  f.modeles && !memeTexte(f.modeles, f.libelle)
+    ? couper(capitaliser(f.modeles.replace(/\s*¤\s*/g, ", ")), 220)
+    : titre !== libelleComplet
+      ? libelleComplet
+      : "";
 const carac: [string, string][] = [
-  ["Motif", f.motif ? premierePhrase(f.motif) : ""],
-  ["Emballage", f.conditionnements ? capitaliser(f.conditionnements) : ""],
+  ["Motif", f.motif ? motifLisible(f.motif) : ""],
+  ["Modèles", modelesAffiches],
+  ["Emballage", f.conditionnements ? capitaliser(f.conditionnements.replace(/\s*¤\s*/g, ", ")) : ""],
   ["Vendu", ventes ?? ""],
   ["Où", ou],
   ["Magasins", points.length > 0 ? points.slice(0, 3).join(", ") + (points.length > 3 ? "…" : "") : vraiesEnseignes.map((e) => e.nom).join(", ")],
   ["Conservation", f.conservation ? capitaliser(f.conservation.replace(/^produit à conserver /, "")) : ""],
-  ["Salubrité", f.salubrite?.toUpperCase() ?? ""],
-  ["Type", f.natureJuridique?.startsWith("volontaire") ? "Volontaire" : f.natureJuridique ? capitaliser(f.natureJuridique) : ""],
-  ["Fin", f.finProcedure ? (f.statut === "close" ? `Clos le ${dateCourte(f.finProcedure, true)}` : `Prévue le ${dateCourte(f.finProcedure, true)}`) : "Non précisée"],
+  // Numéro lu et rattaché à un établissement : affiché dans « Préparé par ».
+  ["Salubrité", etablissements.length === 0 ? (f.salubrite?.toUpperCase() ?? "") : ""],
+  [
+    "Décidé par",
+    f.natureJuridique?.startsWith("volontaire") ? "L'entreprise elle-même" : f.natureJuridique?.startsWith("imposé") ? "La préfecture (rappel imposé)" : "",
+  ],
+  ["Fin du rappel", f.finProcedure ? (f.statut === "close" ? `Clos le ${dateCourte(f.finProcedure, true)}` : `Prévue le ${dateCourte(f.finProcedure, true)}`) : "Non précisée"],
   ["Compensation", compense.length > 0 ? capitaliser(compense.join(" ou ")) : ""],
 ];
 
@@ -117,10 +187,46 @@ if (f.venteDebut && limite) {
 const textesSante = paragraphes(f.preconisations);
 const description = paragraphes(f.descriptionRisque);
 const premiere = evenements.at(-1);
-const modifications = evenements.filter((e) => e.type === "modification");
+// Explications « en clair » des risques de la fiche, avant le texte officiel.
+// « Autre risque » n'explique rien : la fiche garde alors son texte officiel déplié.
+const expliques = risques.filter((x) => EN_CLAIR[x.slug] && x.slug !== "autre-risque");
+const clairs = expliques.map((x) => ({ ...x, ...EN_CLAIR[x.slug]! }));
+const attentions = [...new Set(clairs.map((c) => c.attention).filter((a): a is string => !!a))];
 const images = f.images ?? [];
+// Open Food Facts (information collaborative) : photo de secours et nom courant du produit.
+const off = donnees.produitsOff;
+const photoOff = images[0] ? null : (off.find((p) => p.image) ?? null);
+const offAffiches = off.filter((p) => p.nom).slice(0, 3);
+
+// Données structurées : la page décrit un produit rappelé (schema.org n'a pas
+// de type « rappel » ; on décrit la page et le produit concerné).
+const codes = [...new Set(produits.filter((p) => p.gtinValide && !p.gtinMagasin && p.gtin).map((p) => p.gtin!.replace(/^0+(?=\d{13}$)/, "")))];
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  name: titre,
+  datePublished: new Date(f.publieLe).toISOString().slice(0, 10),
+  isBasedOn: f.lienOfficiel,
+  inLanguage: "fr-FR",
+  mainEntity: {
+    "@type": "Product",
+    name: libelleComplet,
+    ...(marque && marque !== "Marque non précisée" ? { brand: { "@type": "Brand", name: marque } } : {}),
+    ...(images[0] ? { image: images[0] } : {}),
+    ...(codes.length === 1 ? { gtin13: codes[0] } : {}),
+    category: nomSousCategorie(f.sousCategorie),
+  },
+  breadcrumb: {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Accueil", item: "https://rappelle.fr/" },
+      { "@type": "ListItem", position: 2, name: nomCategorie(f.categorie), item: `https://rappelle.fr/rappels?categorie=${f.categorie}` },
+      { "@type": "ListItem", position: 3, name: titre },
+    ],
+  },
+};
 ---
-<Base titre={titre} description={`${titre} (${marque}) : rappel ${f.statut === "close" ? "clos" : "en cours"}. Votre produit est-il concerné, que faire, quels risques.`}>
+<Base titre={titre} image={images[0]} jsonLd={jsonLd} description={`${titre} (${marque}) : rappel ${f.statut === "close" ? "clos" : "en cours"}. Votre produit est-il concerné, que faire, quels risques.`}>
   <div class="titre">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href={`/rappels?categorie=${f.categorie}`}>{nomCategorie(f.categorie)}</a> / {nomSousCategorie(f.sousCategorie)}</p>
@@ -147,13 +253,87 @@ const images = f.images ?? [];
     <section class="rubrique produit-rail" aria-labelledby="r0">
       <h2 id="r0">{vehicule ? "Le véhicule rappelé" : "Le produit rappelé"}</h2>
       {images[0]
-        ? <img class="photo" src={images[0]} alt={`Photo publiée avec la fiche officielle : ${titre}`} loading="eager" />
-        : <div class="sans-photo">Pas de photo sur la fiche officielle</div>}
+        ? <a href={images[0]} class="photo-lien" title="Agrandir la photo"><img class="photo" src={images[0]} alt={`Photo publiée avec la fiche officielle : ${titre}`} loading="eager" /></a>
+        : photoOff
+          ? (
+            <figure class="photo-off">
+              <img class="photo" src={photoOff.image} alt={`Photo du produit (Open Food Facts) : ${photoOff.nom ?? titre}`} loading="eager" referrerpolicy="no-referrer" />
+              <figcaption>Pas de photo sur la fiche officielle. Photo : <a href={`https://fr.openfoodfacts.org/produit/${photoOff.code}`} rel="external">Open Food Facts</a> (CC BY-SA)</figcaption>
+            </figure>
+          )
+          : <div class="sans-photo">Pas de photo sur la fiche officielle</div>}
       <dl class="carac num">
         {carac.filter(([, v]) => v).map(([k, v]) => <><dt>{k}</dt><dd>{v}</dd></>)}
       </dl>
       {f.distributeursListeJointe && f.lienListeDistributeurs && (
         <p class="histo"><a href={f.lienListeDistributeurs}>Liste officielle des magasins (PDF)</a></p>
+      )}
+      {offAffiches.length > 0 && (
+        <div class="off">
+          <h3 class="petit-titre">Selon Open Food Facts</h3>
+          {offAffiches.map((p) => (
+            <p>
+              <b>{sansCapitales(p.nom!)}</b>{[p.marque, p.quantite].filter(Boolean).length > 0 && <>, {[p.marque, p.quantite].filter(Boolean).join(", ")}</>}
+              <span class="code-off num"> ({p.code})</span>
+            </p>
+          ))}
+          <p class="source-europe">
+            Information collaborative : <a href={`https://fr.openfoodfacts.org/produit/${offAffiches[0]!.code}`} rel="external">Open Food Facts</a> (ODbL).
+            La fiche officielle fait foi.
+          </p>
+        </div>
+      )}
+      {zones.length > 0 && (
+        <div class="zone-recolte">
+          <h3 class="petit-titre">Zone de récolte</h3>
+          {zones.map((z) => (
+            <div class="zone-r">
+              <p><b>{nomZone(z.nom)}</b> ({z.code}){z.departementNom && <>, {z.departementNom}</>}</p>
+              <ul class="classements">
+                {GROUPES.filter(([cle]) => z[cle]).map(([cle, nom]) => {
+                  const c = String(z[cle]);
+                  return <li><span>{nom}</span> <b>{c}</b>{SENS_CLASSEMENT[c] && <> : {SENS_CLASSEMENT[c]}</>}</li>;
+                })}
+              </ul>
+              {z.arreteUrl && <p><a href={z.arreteUrl} rel="external">Arrêté de classement</a>{z.arrete && <span class="arrete"> (arrêté du {arreteLisible(z.arrete)})</span>}</p>}
+            </div>
+          ))}
+          {geometriesZones.length > 0 && <div class="carte-zone" id="carte-zone" role="img" aria-label={`Position de la zone ${nomZone(zones[0]!.nom)}`}></div>}
+          <p class="source-europe">
+            Zones et classements : Sandre, d'après les arrêtés préfectoraux.
+            {" "}<a href="https://www.zones-conchylicoles.eaufrance.fr/" rel="external">Atlas des zones conchylicoles</a>
+          </p>
+          {geometriesZones.length > 0 && (
+            <script type="application/json" id="zones-geo" set:html={JSON.stringify({ type: "FeatureCollection", features: geometriesZones }).replaceAll("<", "\u003c")} />
+          )}
+        </div>
+      )}
+      {alertesEurope.length > 0 && (
+        <div class="europe">
+          <h3 class="petit-titre">Aussi signalé en Europe</h3>
+          <p>
+            {alertesEurope.length > 1 ? `${alertesEurope.length} alertes européennes` : "Une alerte européenne"} pour ce code-barres
+            {paysEurope.length > 0 && <>, signalé par : {paysEurope.join(", ")}</>}.
+          </p>
+          <ul>
+            {alertesEurope.slice(0, 4).map((a) => (
+              <li>{a.lien ? <a href={a.lien} rel="external">{a.numero}</a> : a.numero}{a.risque && <>, {a.risque.toLowerCase()}</>}</li>
+            ))}
+          </ul>
+          <p class="source-europe">Source : Safety Gate, Commission européenne.</p>
+        </div>
+      )}
+      {etablissements.length > 0 && (
+        <div class="prepare">
+          <h3 class="petit-titre" title="D'après la marque de salubrité (ovale imprimé sur l'emballage)">Préparé ou conditionné par</h3>
+          {etablissements.map((e) => (
+            <p class="num">
+              <b>{e.nom ? nomEtablissement(e.nom) : "Un établissement agréé"}</b>{e.commune && <>, {e.commune}</>} ({e.departement})
+              <span class="agr">{numeroAgrement(e.agrement)}</span>
+              {e.n > 1 ? <a href={urlEtablissement(e.agrement)}>Ses {e.n} rappels</a> : <a href={urlEtablissement(e.agrement)}>Voir l'établissement</a>}
+            </p>
+          ))}
+        </div>
       )}
       {frise && (
         <div class="frise" aria-label={`Vendu à partir du ${dateLongue(f.venteDebut!)}, date limite ${limite ? dateLongue(limite) : ""}`}>
@@ -169,14 +349,14 @@ const images = f.images ?? [];
             <span><i style="background:var(--encre);width:2px"></i>Aujourd'hui</span>
             {frise.passee
               ? <span>Date limite passée</span>
-              : <span><i style="background:var(--tint);border:1px solid var(--tint-filet)"></i>Peut encore être chez vous</span>}
+              : <span><i class="hachure"></i>Peut encore être chez vous (jusqu'à la date limite)</span>}
           </div>
         </div>
       )}
       <h3 class="petit-titre">Suivi de la fiche</h3>
       <ul class="historique num">
-        {modifications.map((e) => <li><b>{dateCourte(e.le)}</b><span>Fiche modifiée par la source</span></li>)}
-        {premiere && <li><b>{dateCourte(premiere.le, true)}</b><span>Suivie par Rappelle</span></li>}
+        {historique.map((h) => <li><b>{dateCourte(h.le)}</b><span>{h.changements.length > 0 ? h.changements.map((c, i) => (i === 0 ? c : c.charAt(0).toLowerCase() + c.slice(1))).join(", ") + "." : "Fiche corrigée par la source."}</span></li>)}
+        {premiere && <li><b>{dateCourte(premiere.le, true)}</b><span>Première version repérée par Rappelle.</span></li>}
       </ul>
       <p class="histo num">
         {f.version > 1 ? `Version ${f.version} de la fiche officielle.` : "Fiche officielle jamais modifiée."}
@@ -186,22 +366,72 @@ const images = f.images ?? [];
 
     <section class="rubrique concerne" aria-labelledby="r1">
       <h2 id="r1"><span class="rang">1</span>Suis-je concerné&nbsp;?</h2>
-      {r.reperes.length > 0
+      {(images[0] ?? photoOff?.image) && (
+        <a class="photo-concerne" href={images[0] ?? photoOff!.image} title="Agrandir la photo">
+          <img src={images[0] ?? photoOff!.image} alt="" loading="eager" referrerpolicy="no-referrer" />
+          <span>Ressemble-t-il à votre produit&nbsp;? Vérifiez ensuite les repères ci-dessous.</span>
+        </a>
+      )}
+      <div id="comparer" data-verdict={r.concerne}>
+      {r.variantes && (
+        <div class="variantes num">
+          <div class="variantes-tete">
+            <span class="lib">Trouvez votre produit parmi les {r.variantes.length}</span>
+            {r.variantes.length > 8 && (
+              <input type="search" class="filtre-variantes" inputmode="numeric" placeholder="Chiffres du code-barres" aria-label="Filtrer par chiffres du code-barres" />
+            )}
+          </div>
+          <div class="table-variantes">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col"><span class="sr">Choisir</span></th>
+                  <th scope="col">Code-barres</th>
+                  {r.variantes.some((v) => v.lot) && <th scope="col">Lot</th>}
+                  {r.variantes.some((v) => v.date) && <th scope="col">Date limite</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {r.variantes.map((v) => (
+                  <tr data-code={v.code}>
+                    <td><input type="radio" name="variante" aria-label={`Mon produit : ${v.codeGroupe}${v.lot ? `, lot ${v.lot}` : ""}`} /></td>
+                    <td class="code">{v.codeGroupe}</td>
+                    {r.variantes!.some((x) => x.lot) && <td>{v.lot ?? "—"}</td>}
+                    {r.variantes!.some((x) => x.date) && <td>{v.date ?? "—"}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="aucun">Aucune ligne ne correspond</button>
+        </div>
+      )}
+      {r.reperes.length > 0 || r.variantes
         ? (
-          <div class="reperes num" data-verdict={r.concerne}>
+          <div class="reperes num">
             {r.reperes.map((rep) =>
-              rep.aCocher
+              rep.aCocher && rep.verif
                 ? (
-                  <label class:list={["repere", { code: !!rep.ean }]}>
-                    <input type="checkbox" />
-                    <span class="lib">{rep.libelle}</span>
-                    <span class="val">
-                      {rep.valeurs.length === 1
-                        ? <>{rep.valeurs[0]!.texte}{rep.valeurs[0]!.precision && <small>{rep.valeurs[0]!.precision}</small>}</>
-                        : <span class="multi">{rep.valeurs.map((v) => <span>{v.texte}{v.precision && <small>{v.precision}</small>}</span>)}</span>}
-                    </span>
-                    {rep.ean && <Ean13 code={rep.ean} />}
-                  </label>
+                  <div class="repere" data-verif={JSON.stringify(rep.verif)} data-nom={rep.verif.genre === "code" ? "le code-barres" : rep.verif.genre === "lot" ? "le lot" : rep.verif.genre === "date" ? "la date" : "la référence"}>
+                    <div class="rep-fiche">
+                      <span class="lib">{rep.libelle}</span>
+                      {rep.ean
+                        ? <span class="codebarres"><Ean13 code={rep.ean} /></span>
+                        : (
+                          <span class:list={["valeurs", { marquage: rep.verif.genre === "lot" || rep.verif.genre === "date" }]}>
+                            {rep.valeurs.map((v) => <span class="v" data-motif={v.texte}>{v.texte}{v.precision && <small>{v.precision}</small>}</span>)}
+                          </span>
+                        )}
+                      <span class="ou">{OU[rep.verif.genre]}</span>
+                    </div>
+                    <div class="rep-verif">
+                      <label class="lib">Sur votre emballage
+                        <input autocomplete="off" spellcheck="false" inputmode={rep.verif.genre === "code" || rep.verif.genre === "date" ? "numeric" : "text"} autocapitalize="characters" placeholder={PLACEHOLDER[rep.verif.genre]} />
+                      </label>
+                      <p class="reponse" aria-live="polite"></p>
+                      <button type="button" class="absent">Je ne trouve pas cette information</button>
+                    </div>
+                  </div>
                 )
                 : (
                   <div class="repere info">
@@ -216,6 +446,7 @@ const images = f.images ?? [];
           </div>
         )
         : <p class="sans-donnee">La fiche ne donne ni code-barres, ni lot, ni date : comparez avec la description et la photo.</p>}
+      </div>
       <div class="verdict" id="verdict" aria-live="polite">{r.depart}</div>
       {r.aide && <p class="aide">{r.aide}</p>}
     </section>
@@ -223,10 +454,10 @@ const images = f.images ?? [];
     <section class="rubrique faire" aria-labelledby="r2">
       <h2 id="r2"><span class="rang">2</span>Que faire</h2>
       {gestes.length > 0
-        ? <ol class="consigne">{gestes.map((g) => <li>{g}</li>)}</ol>
+        ? <ul class="consigne">{gestes.map((g) => <li><IconeConsigne consigne={g} /><span>{g}</span></li>)}</ul>
         : <p class="sans-contact">La fiche ne précise pas la conduite à tenir.{vehicule && " Contactez un concessionnaire de la marque avec votre numéro de série."}</p>}
       {compense.length > 0 && <p class="compense">Le produit est {compense.join(" ou ").replace("remboursement", "remboursé").replace("échange", "échangé")}.</p>}
-      {f.infosPubliques && <p class="note-contact">{capitaliser(f.infosPubliques)}</p>}
+      {paragraphes(f.infosPubliques).map((p) => <p class="note-contact">{p}</p>)}
       {tel
         ? <a class="btn plein num" href={tel.lien}>Contact de la fiche : {tel.affiche}</a>
         : <p class="sans-contact">La fiche ne donne pas de numéro de contact. {vehicule ? "Adressez-vous à un concessionnaire." : "Adressez-vous au magasin."}</p>}
@@ -235,49 +466,254 @@ const images = f.images ?? [];
 
     <section class="rubrique mange" aria-labelledby="r3">
       <h2 id="r3"><span class="rang">3</span>{alimentaire ? "Si vous en avez consommé" : "Le risque"}</h2>
-      <div class="mange-corps">
-        <div>
-          {risques.length > 0 && <ul class="symptomes">{risques.map((x) => <li><a href={`/risques/${x.slug}`}>{x.libelle}</a></li>)}</ul>}
-          {description.map((p) => <p>{p}</p>)}
-          {!alimentaire && f.motif && description.length === 0 && paragraphes(f.motif).map((p) => <p>{p}</p>)}
-        </div>
-        <div>
-          {textesSante.length > 0
-            ? (
-              <>
-                {textesSante.slice(0, 2).map((p) => <p>{p}</p>)}
-                {textesSante.length > 2 && (
-                  <details class="suite"><summary>Lire la suite</summary>{textesSante.slice(2).map((p) => <p>{p}</p>)}</details>
-                )}
-              </>
-            )
-            : <p class="rassure">La fiche ne donne aucune consigne de santé particulière. En cas de doute, demandez conseil à votre médecin ou à votre pharmacien.</p>}
-        </div>
-      </div>
+      {clairs.length > 0
+        ? (
+          <div class:list={["mange-corps", { seul: description.length === 0 }]}>
+            <div class="en-clair">
+              {clairs.map((c) => <p><a class="nom-risque" href={`/risques/${c.slug}`}>{c.libelle}</a> {c.texte}</p>)}
+              {risques.length > clairs.length && (
+                <ul class="symptomes">{risques.filter((x) => !expliques.includes(x)).map((x) => <li><a href={`/risques/${x.slug}`}>{x.libelle}</a></li>)}</ul>
+              )}
+              {attentions.map((a) => <p class="attention">{a}</p>)}
+              {alimentaire && <p>En cas de symptômes, consultez votre médecin en lui signalant que vous avez consommé ce produit.</p>}
+            </div>
+            <div class="officiel">
+              {description.slice(0, 1).map((p) => <p>{p}</p>)}
+              {(textesSante.length > 0 || description.length > 1) && (
+                <details class="suite">
+                  <summary>Lire le texte officiel de la fiche</summary>
+                  {description.slice(1).map((p) => <p>{p}</p>)}
+                  {textesSante.map((p) => <p>{p}</p>)}
+                </details>
+              )}
+            </div>
+          </div>
+        )
+        : (
+          <div class="mange-corps">
+            <div>
+              {risques.length > 0 && <ul class="symptomes">{risques.map((x) => <li><a href={`/risques/${x.slug}`}>{x.libelle}</a></li>)}</ul>}
+              {description.map((p) => <p>{p}</p>)}
+              {!alimentaire && f.motif && description.length === 0 && paragraphes(f.motif).map((p) => <p>{p}</p>)}
+            </div>
+            <div>
+              {textesSante.length > 0
+                ? (
+                  <>
+                    {textesSante.slice(0, 1).map((p) => <p>{p}</p>)}
+                    {textesSante.length > 1 && (
+                      <details class="suite"><summary>Lire la suite</summary>{textesSante.slice(1).map((p) => <p>{p}</p>)}</details>
+                    )}
+                  </>
+                )
+                : <p class="rassure">La fiche ne donne aucune consigne de santé particulière. En cas de doute, demandez conseil à votre médecin ou à votre pharmacien.</p>}
+            </div>
+          </div>
+        )}
     </section>
   </div>
 </Base>
 
 <script>
-  // Verdict au fil des cases cochées.
-  const conteneur = document.querySelector<HTMLElement>(".reperes");
+  // « Suis-je concerné ? » : la personne tape ce qu'elle lit sur son emballage,
+  // la page compare avec la fiche (rien n'est envoyé) et donne un verdict.
+  type Verif = {
+    genre: "code" | "lot" | "date" | "texte";
+    mode: "egal" | "debut" | "fin" | "plage" | "date";
+    motifs?: string[];
+    plages?: [string, string][];
+    dates?: { de: string; a: string | null }[];
+  };
+  type Etat = "oui" | "non" | "absent" | null;
+
+  const brut = (t: string) => t.toUpperCase().replace(/[\s.\-_/:]/g, "");
+  const chiffres = (t: string) => t.replace(/\D/g, "").replace(/^0+/, "");
+  const jour = (iso: string) => iso.slice(0, 10);
+  function lireDate(t: string): string | null {
+    const n = t.replace(/\D+/g, " ").trim().split(" ").filter(Boolean);
+    let j: string, m: string, a: string;
+    if (n.length === 1 && /^(\d{6}|\d{8})$/.test(n[0]!)) [j, m, a] = [n[0]!.slice(0, 2), n[0]!.slice(2, 4), n[0]!.slice(4)];
+    else if (n.length === 3) [j, m, a] = n as [string, string, string];
+    else return null;
+    if (a.length === 2) a = `20${a}`;
+    const d = new Date(Date.UTC(+a, +m - 1, +j));
+    return d.getUTCDate() === +j && d.getUTCMonth() === +m - 1 ? d.toISOString().slice(0, 10) : null;
+  }
+  const fr = (iso: string) => iso.split("-").reverse().join("/");
+  // Compare deux bornes ou valeurs : numériquement si ce sont des nombres, sinon à longueur égale.
+  const ordre = (a: string, b: string) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b));
+
+  /** Réponse pour une saisie : état (null = encore incomplet) et phrase. */
+  function comparer(v: Verif, saisie: string): [Etat, string] {
+    if (!saisie.trim()) return [null, ""];
+    if (v.genre === "code") {
+      const s = chiffres(saisie);
+      const codes = (v.motifs ?? []).map(chiffres);
+      if (codes.includes(s)) return ["oui", "Identique"];
+      if (codes.some((c) => c.startsWith(s) && s.length < c.length)) return [null, `${saisie.replace(/\D/g, "").length} chiffres sur 13…`];
+      return ["non", "Différent : ce n'est pas le même produit"];
+    }
+    if (v.mode === "date") {
+      const d = lireDate(saisie);
+      if (!d) return [null, "Date incomplète…"];
+      const ok = (v.dates ?? []).some((x) => (x.a ? d >= jour(x.de) && d <= jour(x.a) : d === jour(x.de)));
+      const plage = (v.dates ?? []).some((x) => x.a);
+      return ok ? ["oui", plage ? `Comprise dans la période (${fr(d)})` : "Identique"] : ["non", `${plage ? "Hors de la période" : "Différente"} (${fr(d)})`];
+    }
+    const s = brut(saisie);
+    if (v.mode === "plage") {
+      for (const [de, a] of v.plages ?? []) {
+        const [b1, b2] = [brut(de), brut(a)];
+        if (s.length < b1.length) return [null, "Continuez…"];
+        const t = s.slice(0, b1.length);
+        if (ordre(t, b1) >= 0 && ordre(t, b2) <= 0) return ["oui", "Compris entre les bornes de la fiche"];
+      }
+      return ["non", "Hors des bornes de la fiche"];
+    }
+    const motifs = (v.motifs ?? []).map(brut);
+    if (v.mode === "debut") {
+      if (motifs.some((m) => s.startsWith(m))) return ["oui", "Le début correspond"];
+      if (motifs.some((m) => m.startsWith(s))) return [null, "Continuez…"];
+      return ["non", "Le début est différent : ce lot n'est pas rappelé"];
+    }
+    if (v.mode === "fin") {
+      if (motifs.some((m) => s.endsWith(m))) return ["oui", "La fin correspond"];
+      if (s.length < Math.max(...motifs.map((m) => m.length))) return [null, "Continuez…"];
+      return ["non", "La fin est différente : ce lot n'est pas rappelé"];
+    }
+    // Égal : le marquage de l'emballage contient souvent plus (heure, ligne) : il suffit qu'il contienne le motif.
+    const trouve = motifs.find((m) => s.includes(m));
+    if (trouve) return ["oui", motifs.length > 1 ? `Identique au ${v.genre === "lot" ? "lot" : "repère"} ${(v.motifs ?? [])[motifs.indexOf(trouve)]}` : "Identique"];
+    if (motifs.some((m) => m.startsWith(s))) return [null, "Continuez…"];
+    return ["non", v.genre === "lot" ? "Différent : ce lot n'est pas rappelé" : "Différent"];
+  }
+
+  const zone = document.getElementById("comparer");
   const verdict = document.getElementById("verdict");
-  if (conteneur && verdict) {
-    const cases = [...conteneur.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+  if (zone && verdict) {
+    const reperes = [...zone.querySelectorAll<HTMLElement>(".repere[data-verif]")];
+    const lignes = [...zone.querySelectorAll<HTMLInputElement>("input[name=variante]")];
+    const aucun = zone.querySelector<HTMLButtonElement>(".aucun");
     const depart = verdict.textContent ?? "";
-    const total = cases.length;
-    for (const c of cases) {
-      c.addEventListener("change", () => {
-        const n = cases.filter((x) => x.checked).length;
-        verdict.classList.toggle("oui", n === total && total > 0);
-        verdict.textContent =
-          n === 0
-            ? depart
-            : n < total
-              ? `${n} ${n > 1 ? "repères identiques" : "repère identique"} sur ${total}. Vérifiez les autres avant de conclure.`
-              : (conteneur.dataset["verdict"] ?? "");
+    let aucunChoisi = false;
+    const etats = new Map<HTMLElement, Etat>(reperes.map((r) => [r, null]));
+
+    const majVerdict = () => {
+      const ligne = lignes.find((x) => x.checked);
+      zone.querySelectorAll("tbody tr").forEach((tr) => tr.classList.toggle("choisie", tr.contains(ligne ?? null)));
+      const vals = [...etats.values()];
+      const differents = reperes.filter((r) => etats.get(r) === "non").map((r) => r.dataset["nom"] ?? "un repère");
+      const trouves = vals.filter((e) => e === "oui").length;
+      const absents = vals.filter((e) => e === "absent").length;
+      const tableauOk = lignes.length === 0 || !!ligne;
+      const complet = tableauOk && vals.every((e) => e === "oui" || e === "absent") && (trouves > 0 || !!ligne);
+      verdict.classList.toggle("non", aucunChoisi || differents.length > 0);
+      verdict.classList.toggle("oui", !aucunChoisi && differents.length === 0 && complet);
+      if (aucunChoisi) verdict.textContent = "Aucune ligne ne correspond : votre produit n'est pas concerné par ce rappel.";
+      else if (differents.length > 0) {
+        const t = differents.join(" et ");
+        verdict.textContent = `${t[0]!.toUpperCase()}${t.slice(1)} ${differents.length > 1 ? "sont différents" : "est différent"} de la fiche : votre produit n'est pas concerné par ce rappel.`;
+      } else if (complet && absents > 0)
+        verdict.textContent = "Ce que vous avez pu vérifier correspond. Faute de pouvoir tout vérifier, considérez par précaution que votre produit est concerné : suivez la rubrique 2.";
+      else if (complet) verdict.textContent = zone.dataset["verdict"] ?? "";
+      else if (trouves === 0 && absents === 0 && !ligne) verdict.textContent = depart;
+      else if (!tableauOk) verdict.textContent = "Trouvez aussi votre produit dans le tableau.";
+      else {
+        const reste = vals.filter((e) => e === null).length;
+        verdict.textContent = `Encore ${reste} repère${reste > 1 ? "s" : ""} à vérifier. Tant qu'ils correspondent, votre produit peut être concerné.`;
+      }
+    };
+
+    const regler = (r: HTMLElement, etat: Etat, texte: string) => {
+      etats.set(r, etat);
+      r.dataset["etat"] = etat ?? "";
+      const p = r.querySelector(".reponse")!;
+      p.className = `reponse ${etat === "oui" || etat === "non" ? etat : "attente"}`;
+      p.innerHTML = "";
+      if (etat === "oui" || etat === "non") {
+        const i = document.createElement("i");
+        i.setAttribute("aria-hidden", "true");
+        i.textContent = etat === "oui" ? "=" : "≠";
+        p.append(i);
+      }
+      p.append(texte);
+      majVerdict();
+    };
+
+    for (const r of reperes) {
+      const v = JSON.parse(r.dataset["verif"] ?? "{}") as Verif;
+      const champ = r.querySelector<HTMLInputElement>("input")!;
+      const bouton = r.querySelector<HTMLButtonElement>(".absent")!;
+      champ.addEventListener("input", () => {
+        const [etat, texte] = comparer(v, champ.value);
+        // Plusieurs lots : celui que la personne a trouvé est surligné.
+        const s = brut(champ.value);
+        r.querySelectorAll<HTMLElement>(".v[data-motif]").forEach((x) => x.classList.toggle("trouve", etat === "oui" && v.genre !== "date" && !!s && s.includes(brut(x.dataset["motif"] ?? "")) && (v.motifs?.length ?? 0) > 1));
+        regler(r, etat, texte);
+      });
+      bouton.addEventListener("click", () => {
+        champ.value = "";
+        r.querySelectorAll(".v.trouve").forEach((x) => x.classList.remove("trouve"));
+        if (etats.get(r) === "absent") regler(r, null, "");
+        else regler(r, "absent", "Pas trouvé : ce repère ne sera pas pris en compte.");
       });
     }
+
+    for (const c of lignes) c.addEventListener("change", () => { aucunChoisi = false; majVerdict(); });
+    aucun?.addEventListener("click", () => {
+      aucunChoisi = true;
+      lignes.forEach((x) => (x.checked = false));
+      majVerdict();
+    });
+    // Cliquer n'importe où sur une ligne la choisit.
+    zone.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((tr) =>
+      tr.addEventListener("click", (e) => {
+        const radio = tr.querySelector<HTMLInputElement>("input[type=radio]");
+        if (radio && e.target !== radio) { radio.checked = true; radio.dispatchEvent(new Event("change")); }
+      }),
+    );
+    // Filtre par chiffres du code-barres, au-delà de 8 produits.
+    zone.querySelector<HTMLInputElement>(".filtre-variantes")?.addEventListener("input", (e) => {
+      const chiffres = (e.target as HTMLInputElement).value.replace(/\D/g, "");
+      zone.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((tr) => (tr.hidden = !!chiffres && !(tr.dataset["code"] ?? "").includes(chiffres)));
+    });
+  }
+
+  // Petite carte de la zone de récolte (fiches de coquillages) : MapLibre n'est
+  // chargé que si la fiche en a une.
+  const cadreZone = document.getElementById("carte-zone");
+  const donneesZone = document.getElementById("zones-geo");
+  if (cadreZone && donneesZone) {
+    Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl.css")]).then(([{ default: maplibregl }]) => {
+      const zones = JSON.parse(donneesZone.textContent ?? "{}") as { features: { geometry: { coordinates: unknown } }[] };
+      // Emprise de la zone : tous les points de ses contours.
+      const points = JSON.stringify(zones.features.map((f) => f.geometry.coordinates)).match(/-?\d+(\.\d+)?,-?\d+(\.\d+)?/g) ?? [];
+      const xs = points.map((p) => Number(p.split(",")[0]));
+      const ys = points.map((p) => Number(p.split(",")[1]));
+      const carte = new maplibregl.Map({
+        container: cadreZone,
+        style: {
+          version: 8,
+          sources: {
+            // Départements de métropole pour situer la côte (l'outre-mer y est déplacé en encarts).
+            dep: { type: "geojson", data: "/carte/departements.geojson" },
+            zone: { type: "geojson", data: zones as never },
+          },
+          layers: [
+            { id: "mer", type: "background", paint: { "background-color": "#e8eef3" } },
+            { id: "terre", type: "fill", source: "dep", filter: ["!", ["in", "97", ["get", "code"]]], paint: { "fill-color": "#f6f3ef" } },
+            { id: "limites", type: "line", source: "dep", filter: ["!", ["in", "97", ["get", "code"]]], paint: { "line-color": "#cfc8bf", "line-width": 0.8 } },
+            { id: "zone", type: "fill", source: "zone", paint: { "fill-color": "#e8a317", "fill-opacity": 0.45 } },
+            { id: "zone-bord", type: "line", source: "zone", paint: { "line-color": "#7a5100", "line-width": 1.5 } },
+          ],
+        },
+        bounds: [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
+        fitBoundsOptions: { padding: 30, maxZoom: 10 },
+        interactive: false,
+        attributionControl: { compact: true, customAttribution: "Sandre, IGN" },
+      });
+      carte.on("load", () => carte.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 30, maxZoom: 10, animate: false }));
+    });
   }
 </script>
 
@@ -286,9 +722,9 @@ const images = f.images ?? [];
   @media (min-width: 1100px) { .titre { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; } }
   .titre h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; font-stretch: 78%; letter-spacing: -.01em; text-wrap: balance; }
   .titre .meta { margin: 4px 0 0; color: var(--texte); }
-  .etat { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; background: var(--ocre-fond); border: 1px solid var(--ocre-filet); border-radius: 12px; padding: 10px 16px; max-width: 520px; }
-  .etat svg { grid-row: span 2; width: 24px; height: 24px; color: var(--ocre); }
-  .etat strong { color: var(--ocre); font-size: 17px; }
+  .etat { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; background: var(--brique-fond); border: 1px solid var(--brique-filet); border-radius: 12px; padding: 10px 16px; max-width: 520px; }
+  .etat svg { grid-row: span 2; width: 24px; height: 24px; color: var(--brique); }
+  .etat strong { color: var(--brique-texte); font-size: 17px; }
   .etat span { color: var(--encre); font-size: 14px; }
   .etat.close { background: var(--sauge-fond); border-color: var(--sauge-filet); }
   .etat.close svg, .etat.close strong { color: var(--sauge); }
@@ -306,7 +742,7 @@ const images = f.images ?? [];
 
   .produit-rail { background: var(--tint); border-color: var(--tint-filet); }
   .produit-rail h2 { font-size: 17px; }
-  .produit-rail .photo { display: block; width: 100%; height: 96px; object-fit: contain; border: 1px solid var(--encre); border-radius: 4px; padding: 3px; background: #fff; margin-bottom: 10px; }
+  .produit-rail .photo { display: block; width: 100%; height: 180px; object-fit: contain; border: 1px solid var(--encre); border-radius: 4px; padding: 3px; background: #fff; margin-bottom: 10px; }
   .produit-rail .sans-photo { height: 84px; display: grid; place-items: center; border: 1px dashed var(--tint-filet); border-radius: 4px; color: var(--second); font-size: 13px; margin-bottom: 10px; background: #fff; }
   dl.carac { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; font-size: 13.5px; }
   dl.carac dt { color: var(--second); }
@@ -314,7 +750,11 @@ const images = f.images ?? [];
   .frise { margin: 12px 0 0; }
   .frise .axe { position: relative; height: 40px; margin: 0 4px; }
   .frise .rail { position: absolute; left: 0; right: 0; top: 22px; height: 4px; background: #fff; border-radius: 2px; }
-  .frise .placard { position: absolute; top: 18px; height: 12px; background: var(--tint); border: 1px solid var(--tint-filet); border-radius: 3px; }
+  .frise .placard { position: absolute; top: 18px; height: 12px; background: repeating-linear-gradient(135deg, var(--main) 0 2px, #fff 2px 6px); border: 1px solid var(--main); border-radius: 3px; }
+  .frise .legende .hachure { background: repeating-linear-gradient(135deg, var(--main) 0 2px, #fff 2px 5px) !important; border: 1px solid var(--main); }
+  .photo-concerne { display: flex; gap: 12px; align-items: center; margin: 0 0 10px; padding: 8px; border: 1px solid var(--filet); border-radius: 10px; text-decoration: none; color: var(--texte); font-size: 14px; }
+  .photo-concerne img { flex: none; width: 88px; height: 88px; object-fit: contain; background: #fff; border-radius: 6px; }
+  @media (min-width: 1100px) { .photo-concerne { display: none; } }
   .frise .vente { position: absolute; top: 14px; height: 20px; min-width: 6px; background: var(--main); border-radius: 2px; }
   .frise .auj { position: absolute; top: 16px; width: 2px; height: 22px; background: var(--encre); }
   .frise .jalon { position: absolute; top: 0; font-size: 12px; color: var(--second); white-space: nowrap; }
@@ -326,35 +766,68 @@ const images = f.images ?? [];
   .historique b { color: var(--encre); font-weight: 600; }
   .histo { margin: 8px 0 0; font-size: 13px; color: var(--second); }
 
-  .reperes { display: grid; gap: 6px; }
-  .repere { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; border: 1px solid var(--filet); border-radius: 10px; padding: 6px 12px; cursor: pointer; }
-  .repere:hover { border-color: var(--main); }
-  .repere input { grid-row: span 2; width: 22px; height: 22px; accent-color: var(--main); margin: 0; }
-  .repere .lib { font-size: 13px; color: var(--second); }
-  .repere .val { color: var(--encre); font-weight: 700; font-size: 21px; line-height: 1.2; letter-spacing: .02em; overflow-wrap: anywhere; }
-  .repere .val small { font-size: 13px; font-weight: 500; color: var(--second); letter-spacing: 0; margin-left: 6px; }
-  .repere .val a { font-size: 16px; }
-  .repere .multi { display: flex; gap: 2px 16px; flex-wrap: wrap; font-size: 18px; }
-  .repere.code { grid-template-columns: auto 1fr auto; }
-  .repere .ean { grid-column: 3; grid-row: 1 / 3; width: 106px; margin: -2px 0; color: var(--encre); }
-  .repere:has(input:checked) { background: var(--tint); border-color: var(--main); }
-  @media (max-width: 480px) {
-    .repere .val { font-size: 18px; letter-spacing: 0; }
-    .repere .ean { width: 84px; }
-  }
+  .reperes { display: grid; gap: 8px; container-type: inline-size; }
+  /* Un repère : à gauche, tel que sur l'emballage ; à droite, la vérification. */
+  .repere { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: start; border: 1px solid var(--filet); border-radius: 12px; padding: 10px 12px; transition: border-color .15s, background-color .15s; }
+  @container (max-width: 440px) { .repere { grid-template-columns: minmax(0, 1fr); } }
+  .repere[data-etat="oui"] { border-color: var(--brique-filet); background: #fffaf9; }
+  .repere[data-etat="non"] { border-color: var(--sauge-filet); background: #f8fcf9; }
+  .repere[data-etat="absent"] { border-style: dashed; }
+  .repere .lib { display: block; font-size: 13px; font-weight: 600; color: var(--encre); margin-bottom: 4px; }
+  .rep-fiche { display: grid; justify-items: start; }
+  .rep-fiche .ou { font-size: 12.5px; color: var(--second); margin-top: 5px; line-height: 1.35; }
+  .codebarres { display: inline-block; background: #fff; border: 1px solid var(--filet); border-radius: 6px; padding: 6px 8px 2px; color: #111; }
+  .codebarres .ean { width: 150px; display: block; }
+  .valeurs { display: flex; flex-wrap: wrap; gap: 4px 6px; color: var(--encre); font-weight: 700; font-size: 19px; line-height: 1.2; overflow-wrap: anywhere; }
+  .valeurs small { font-size: 12.5px; font-weight: 500; color: var(--second); margin-left: 5px; }
+  /* Lot et date tels qu'imprimés au jet d'encre : chiffres à chasse fixe, tramés en points. */
+  .valeurs.marquage .v { display: inline-block; padding: 5px 9px; border-radius: 4px; background: #fbfbf8; border: 1px dashed #c9cfc9; box-shadow: inset 0 0 0 2px #fff;
+    font: 800 19px/1.1 ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; letter-spacing: .08em; color: #1b1f24;
+    -webkit-mask: radial-gradient(circle, #000 0 .62px, transparent .95px) 0 0 / 2px 2px; mask: radial-gradient(circle, #000 0 .62px, transparent .95px) 0 0 / 2px 2px; }
+  .valeurs.marquage .v small { font-family: var(--police); letter-spacing: 0; }
+  .valeurs .v.trouve { background: var(--surligneur); }
+  .rep-verif input { display: block; width: 100%; margin-top: 4px; min-height: 44px; border: 2px solid var(--filet); border-radius: 9px; padding: 0 12px; font: 600 17px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .04em; color: var(--encre); background: #fff; }
+  .rep-verif input:focus { border-color: var(--main); }
+  .reponse { min-height: 22px; margin: 6px 0 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; color: var(--second); }
+  .reponse:empty { display: none; }
+  .reponse.oui { color: var(--brique-texte); }
+  .reponse.non { color: var(--sauge-texte); }
+  .reponse.attente { font-weight: 500; }
+  .reponse i { font-style: normal; display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font-size: 16px; font-weight: 800; line-height: 1; color: #fff; }
+  .reponse.oui i { background: var(--brique); }
+  .reponse.non i { background: var(--sauge); }
+  .absent { margin-top: 4px; padding: 4px 0; border: 0; background: none; color: var(--second); font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .repere[data-etat="absent"] .absent { color: var(--encre); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .repere { transition: none; } }
   .repere.info { grid-template-columns: 22px 1fr; cursor: default; background: var(--fond); border-style: dashed; }
   .repere.info .pas-case { grid-row: span 2; color: var(--second); text-align: center; font-weight: 700; }
-  .repere.info .val { font-size: 18px; }
+  .repere.info .val { color: var(--encre); font-weight: 700; font-size: 18px; overflow-wrap: anywhere; }
   .verdict { margin-top: 8px; padding: 7px 12px; border-radius: 10px; background: var(--fond); color: var(--encre); font-weight: 600; font-size: 14px; }
-  .verdict.oui { background: var(--ocre-fond); color: #5e3600; }
+  .verdict.oui { background: var(--brique-fond); color: var(--brique-texte); }
+  .verdict.non { background: var(--sauge-fond); color: var(--sauge-texte); }
+  .variantes { border: 1px solid var(--filet); border-radius: 10px; padding: 8px 10px 10px; margin-bottom: 6px; }
+  .variantes-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .variantes .lib { font-size: 13px; color: var(--second); }
+  .filtre-variantes { min-height: 32px; border: 1px solid var(--filet); border-radius: 8px; padding: 0 8px; font-size: 14px; width: 190px; }
+  .table-variantes { max-height: 236px; overflow-y: auto; }
+  .variantes table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .variantes th { text-align: left; font-size: 12px; font-weight: 600; color: var(--second); padding: 2px 8px; position: sticky; top: 0; background: var(--papier); }
+  .variantes td { padding: 5px 8px; border-top: 1px solid var(--filet); color: var(--encre); font-weight: 600; white-space: nowrap; }
+  .variantes td:first-child, .variantes th:first-child { width: 28px; padding-right: 0; }
+  .variantes td.code { font-size: 17px; letter-spacing: .02em; }
+  .variantes tbody tr { cursor: pointer; }
+  .variantes tbody tr:hover td { background: var(--fond); }
+  .variantes tbody tr.choisie td { background: var(--tint); }
+  .variantes input[type="radio"] { width: 18px; height: 18px; accent-color: var(--main); margin: 0; }
+  .aucun { margin-top: 6px; background: none; border: 0; padding: 4px 0; color: var(--main); font-weight: 600; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .aide { font-size: 13px; color: var(--second); margin: 6px 0 0; }
   .sans-donnee { color: var(--second); }
 
   .faire { display: flex; flex-direction: column; gap: 10px; }
   .faire .btn { margin-top: auto; }
-  .consigne { margin: 0; padding: 12px 14px 4px; list-style: none; border: 2px solid var(--main); border-radius: 10px; counter-reset: c; }
-  .consigne li { counter-increment: c; display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding-bottom: 8px; color: var(--encre); font-size: 16px; line-height: 1.35; }
-  .consigne li::before { content: counter(c); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--main); color: var(--main); font-weight: 700; font-size: 13px; }
+  .consigne { margin: 0; padding: 12px 14px 4px; list-style: none; border: 2px solid var(--main); border-radius: 10px; }
+  .consigne li { display: grid; grid-template-columns: 30px 1fr; align-items: start; gap: 12px; padding-bottom: 10px; color: var(--encre); font-size: 16px; line-height: 1.35; }
+  .consigne li span { padding-top: 4px; }
   .compense { margin: 0; color: var(--encre); }
   .note-contact { margin: 0; font-size: 13px; color: var(--second); }
   .sans-contact { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fond); color: var(--encre); font-size: 14px; }
@@ -366,6 +839,34 @@ const images = f.images ?? [];
   .symptomes { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
   .symptomes li a { display: block; background: var(--fond); border-radius: 8px; padding: 5px 10px; color: var(--encre); font-size: 14px; text-decoration: none; }
   .symptomes li a:hover { background: var(--tint); }
-  .rassure { margin: 0; background: var(--sauge-fond); color: #1f3f2d; border-radius: 10px; padding: 10px 12px; }
+  .rassure { margin: 0; background: var(--sauge-fond); color: var(--sauge-texte); border-radius: 10px; padding: 10px 12px; }
+  .en-clair p { font-size: 15px; color: var(--encre); }
+  .nom-risque { font-weight: 700; color: var(--encre); margin-right: 4px; }
+  .attention { background: var(--tint); border: 1px solid var(--tint-filet); border-radius: 10px; padding: 9px 12px; }
+  .officiel { color: var(--texte); font-size: 14px; }
+  .prepare p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.4; }
+  .zone-recolte { font-size: 13.5px; line-height: 1.4; }
+  .off { font-size: 13.5px; line-height: 1.4; }
+  .off p { margin: 0 0 4px; }
+  .code-off { color: var(--second); font-size: 12.5px; }
+  .photo-off { margin: 0 0 10px; }
+  .photo-off .photo { margin-bottom: 4px; }
+  .photo-off figcaption { font-size: 12px; color: var(--second); }
+  .zone-r p { margin: 0 0 4px; }
+  .classements { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; }
+  .classements span { color: var(--second); }
+  .arrete { color: var(--second); font-size: 12.5px; }
+  .carte-zone { height: 190px; border-radius: 8px; overflow: hidden; border: 1px solid var(--filet); margin: 6px 0; background: #e8eef3; }
+  .europe { font-size: 13.5px; line-height: 1.4; }
+  .europe p { margin: 0 0 4px; }
+  .europe ul { margin: 0 0 4px; padding-left: 18px; }
+  .source-europe { font-size: 12px; color: var(--second); }
+  .prepare .agr { display: block; color: var(--second); font-size: 12.5px; }
+  .prepare a { font-size: 13px; }
+  @media (min-width: 760px) {
+    .officiel { border-left: 1px solid var(--filet); padding-left: 24px; }
+    .mange-corps.seul { grid-template-columns: minmax(0, 760px); }
+    .mange-corps.seul .officiel { border-left: 0; padding-left: 0; }
+  }
   .suite summary { cursor: pointer; color: var(--main); font-weight: 600; font-size: 14px; margin: 2px 0 6px; }
 </style>

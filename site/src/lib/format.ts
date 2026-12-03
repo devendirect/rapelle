@@ -57,6 +57,12 @@ export function nombre(n: number): string {
   return n.toLocaleString("fr-FR").replace(/\s/g, " ");
 }
 
+/** Part en % arrondie à l'unité, « < 1 % » pour une part non nulle plus petite. */
+export function pourcent(pc: number): string {
+  if (pc > 0 && pc < 1) return "< 1 %";
+  return `${Math.round(pc)} %`;
+}
+
 export function capitaliser(texte: string): string {
   const t = texte.trim();
   return t.charAt(0).toLocaleUpperCase("fr-FR") + t.slice(1);
@@ -68,8 +74,22 @@ export function libelleProduit(texte: string): string {
     texte
       .replace(/\s+/g, " ")
       .replace(/(\d)\s?(g|kg|mg|ml|cl|l|cm|mm)\b/gi, (_m, n: string, u: string) => `${n} ${u.toLowerCase()}`)
-      .replace(/(\d)\s?x\s?(\d)/gi, "$1 × $2"),
+      .replace(/(\d)\s?x\s?(\d)/gi, "$1\u00a0×\u00a0$2")
+      // « moka cafe x 2 », « lot x6 » : multiplicateur.
+      .replace(/(^|\s)x\s?(\d+)\b/gi, "$1×\u00a0$2")
+      .replace(/\s*[.,;:]+$/, "")
+      .trim(),
   );
+}
+
+/**
+ * Titre de liste pour un libellé qui énumère plusieurs produits :
+ * « Chair de veau / chipolatas de veau / saucisses… » → « Chair de veau et 5 autres produits ».
+ */
+export function titreCourt(texte: string): string {
+  const morceaux = texte.split(/\s*\/\s*/).filter((m) => m.trim().length > 0);
+  if (morceaux.length < 3 || texte.length <= 60) return texte;
+  return `${capitaliser(morceaux[0]!)} et ${morceaux.length - 1} autres produits`;
 }
 
 /** Marque affichable : nom curé s'il existe, sinon texte de la source mis en forme. */
@@ -154,8 +174,38 @@ export function consignes(texte: string | null): string[] {
 
 /** Première phrase d'un texte, coupée proprement au-delà de `max` caractères. */
 export function premierePhrase(texte: string, max = 140): string {
-  const phrase = capitaliser(texte.split(/(?<=[.!?])\s+/)[0] ?? texte).replace(/[.!?]$/, "");
-  return phrase.length <= max ? phrase : `${phrase.slice(0, max).replace(/\s+\S*$/, "")}…`;
+  // « ¤ » sépare aussi des phrases dans la source.
+  const phrase = capitaliser(texte.split(/(?<=[.!?])\s+|\s*¤\s*/)[0] ?? texte).replace(/[.!?]$/, "");
+  return couper(phrase, max);
+}
+
+// Noms latins de micro-organismes, écrits en minuscules par la source.
+const GENRES = /\b(listeria|listéria|salmonella|escherichia|bacillus|clostridium|staphylococcus|campylobacter|cronobacter|vibrio|yersinia|norovirus)\b/gi;
+
+/**
+ * Motif du rappel lisible : première phrase, élisions rétablies et noms de
+ * bactéries en majuscule. « présence de escherichia coli » → « Présence d'Escherichia coli ».
+ */
+export function motifLisible(texte: string): string {
+  const t = texte
+    .replace(/\bde ([aeiouyhéè])/gi, "d'$1")
+    .replace(GENRES, (g) => (g.toLowerCase() === "listéria" ? "Listeria" : capitaliser(g.toLowerCase())))
+    .replace(/\be\. ?coli\b/gi, "E. coli")
+    .replace(/\bchaine du froid\b/gi, "chaîne du froid");
+  return premierePhrase(t);
+}
+
+/** Texte saisi tout en capitales (« RAVIOLES CHEVRE ») → « Ravioles chevre » ; sinon inchangé. */
+export function sansCapitales(texte: string): string {
+  // « Presque tout en capitales » : une unité comme « 240g » ne doit pas l'empêcher.
+  const lettres = texte.match(/\p{L}/gu) ?? [];
+  const capitales = lettres.filter((l) => l !== l.toLowerCase()).length;
+  return capitales >= 3 && capitales / lettres.length > 0.8 ? capitaliser(texte.toLowerCase()) : texte;
+}
+
+/** Coupe au dernier mot entier avant `max` caractères. */
+export function couper(texte: string, max: number): string {
+  return texte.length <= max ? texte : `${texte.slice(0, max).replace(/[\s,;:/-]+\S*$/, "")}…`;
 }
 
 export function compensations(texte: string | null): string[] {
@@ -184,7 +234,8 @@ export function telephone(brut: string | null): { affiche: string; lien: string 
 export function paragraphes(texte: string | null): string[] {
   if (!texte) return [];
   return texte
-    .split("¤")
+    // « ¤ » et, dans les préconisations sanitaires, « | » séparent les paragraphes.
+    .split(/\s*[¤|]\s*/)
     .map((p) => p.trim())
     .filter(Boolean)
     .map((p) => p.replace(/(^|[.!?]\s+)(\p{Ll})/gu, (_m, debut: string, l: string) => debut + l.toLocaleUpperCase("fr-FR")));
@@ -197,12 +248,58 @@ const ZONES: Record<string, string> = {
   non_resolue: "Zone non précisée",
 };
 
-export function libelleZone(resolution: string, departements: string[], region: string | null = null): string {
+/**
+ * Lieu de vente en quelques mots. `departements` : départements cités un par
+ * un ; `regions` : régions citées (vente régionale, pas locale).
+ */
+export function libelleZone(resolution: string, departements: string[], regions: string[] = []): string {
   if (resolution === "departements" || resolution === "partielle") {
-    if (departements.length === 0) return "Zone non précisée";
-    if (region) return region;
-    if (departements.length <= 2) return departements.join(", ");
-    return `${departements.length} départements`;
+    const morceaux: string[] = [];
+    if (regions.length > 0) morceaux.push(regions.length <= 2 ? regions.join(", ") : `${regions.length} régions`);
+    if (departements.length > 0) {
+      morceaux.push(
+        departements.length <= 2 && regions.length === 0
+          ? departements.join(", ")
+          : `${departements.length} ${departements.length > 1 ? "départements" : "département"}`,
+      );
+    }
+    return morceaux.length > 0 ? morceaux.join(" et ") : "Zone non précisée";
   }
   return ZONES[resolution] ?? "Zone non précisée";
+}
+
+/** Numéro d'agrément normalisé → forme imprimée sur l'ovale : « 29019001 » → « FR 29.019.001 CE ». */
+export function numeroAgrement(a: string): string {
+  const outreMer = a.startsWith("97");
+  const dep = a.slice(0, outreMer ? 3 : 2);
+  const commune = a.slice(dep.length, 5);
+  return `FR ${dep}.${commune}.${a.slice(5)} CE`;
+}
+
+/** Adresse d'une page d'établissement : « FR 29.019.001 CE » → /etablissements/fr-29-019-001. */
+export function urlEtablissement(a: string): string {
+  return `/etablissements/${numeroAgrement(a).replace(/ CE$/, "").toLowerCase().replace(/[ .]/g, "-")}`;
+}
+
+/** Inverse de urlEtablissement : « fr-29-019-001 » → « 29019001 » (null si mal formé). */
+export function agrementDepuisUrl(segment: string): string | null {
+  const m = /^fr-(2a|2b|\d{2,3})-(\d{2,3})-(\d{3})$/i.exec(segment);
+  return m ? `${m[1]!.toUpperCase()}${m[2]}${m[3]}` : null;
+}
+
+// Mots gardés en capitales dans une raison sociale (formes juridiques, sigles).
+const SIGLES = new Set(["SA", "SAS", "SASU", "SARL", "EURL", "SCA", "SCEA", "GAEC", "EARL", "SNC", "SCOP", "GIE", "SICA", "CE", "UE"]);
+const PETITS_MOTS = new Set(["de", "du", "des", "la", "le", "les", "et", "en", "au", "aux", "sur", "d", "l"]);
+
+/** Raison sociale en capitales → casse lisible : « ETABLISSEMENTS R. DUMONT ET CIE » → « Etablissements R. Dumont et Cie ». */
+export function nomEtablissement(nom: string): string {
+  if (nom !== nom.toUpperCase()) return nom;
+  return nom
+    .toLowerCase()
+    .replace(/[\p{L}]+/gu, (mot, i: number) => {
+      const haut = mot.toUpperCase();
+      if (SIGLES.has(haut)) return haut;
+      if (i > 0 && PETITS_MOTS.has(mot)) return mot;
+      return mot.charAt(0).toUpperCase() + mot.slice(1);
+    });
 }

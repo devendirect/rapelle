@@ -1,0 +1,16 @@
+---
+// Une ligne de la page Risques : nom, nombre sur 12 mois, en cours et catégorie principale.
+import { nombre, nomCategorie } from "../lib/format.ts";
+import type { RisqueResume } from "../lib/requetes.ts";
+
+interface Props {
+  r: RisqueResume;
+}
+const { r } = Astro.props;
+---
+<li>
+  <a href={`/risques/${r.slug}`}>
+    <span class="nom">{r.nom}</span><span class="n">{nombre(r.n)}</span>
+    <span class="sous-l">{nombre(r.enCours)} en cours{r.categoriePrincipale && `, surtout ${nomCategorie(r.categoriePrincipale).toLowerCase()}`}</span>
+  </a>
+</li>

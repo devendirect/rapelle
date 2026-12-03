@@ -1,43 +1,81 @@
 ---
 import Histogramme from "../../components/Histogramme.astro";
 import PageDetail from "../../components/PageDetail.astro";
+import Parts from "../../components/Parts.astro";
 import Base from "../../layouts/Base.astro";
 import { nombre, nomSousCategorie } from "../../lib/format.ts";
-import { risque } from "../../lib/requetes.ts";
+import { departements, risque } from "../../lib/requetes.ts";
 import { EN_CLAIR, FAMILLES } from "../../lib/risques-en-clair.ts";
 
 const slug = Astro.params.slug ?? "";
-const r = await risque(slug);
+const [r, deps] = await Promise.all([risque(slug), departements()]);
 if (!r) return new Response(null, { status: 404 });
+// Que faire, selon la famille du risque (mêmes consignes que les fiches officielles).
+const CONSIGNES: Record<string, string> = {
+  microbiologique: "Ne le mangez pas et rapportez-le au magasin. Si vous en avez mangé et avez des symptômes, consultez votre médecin en lui signalant ce que vous avez consommé.",
+  biotoxine: "Ne le mangez pas et rapportez-le au magasin. Si vous en avez mangé et avez des symptômes, consultez votre médecin en lui signalant ce que vous avez consommé.",
+  parasite: "Ne le mangez pas et rapportez-le au magasin. Si vous en avez mangé et avez des symptômes, consultez votre médecin en lui signalant ce que vous avez consommé.",
+  chimique: "Ne le consommez pas et rapportez-le au magasin : le risque vient surtout d'une consommation répétée. En cas de doute, demandez conseil à votre médecin.",
+  allergene: "Si vous ou un proche êtes allergique à l'ingrédient cité dans la fiche, ne le consommez pas. Pour les personnes non allergiques, il ne présente pas de risque particulier.",
+  "corps-etranger": "Ne le consommez pas et rapportez-le au magasin.",
+  physique: "Arrêtez de l'utiliser et suivez les consignes de la fiche : retour en magasin, réparation ou remboursement.",
+};
+const consigne = CONSIGNES[r.famille ?? ""];
 const clair = EN_CLAIR[slug];
 const famille = FAMILLES[r.famille ?? "autre"];
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const barres = r.parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.slice(5)) - 1] ?? m.mois, n: m.n }));
-const maxP = Math.max(1, ...r.produits.map((p) => p.n));
+// Risque rare : rien sur 12 mois, on montre l'historique depuis 2021.
+const rare = r.n === 0;
 ---
-<Base titre={r.nom} rubrique="risques" description={`${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
+<Base titre={r.nom} rubrique="risques" description={rare ? `${r.nom} : ${r.depuis2021} rappels de produits depuis 2021.` : `${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/risques">Risques</a> / {r.nom}</p>
       <h1>{r.nom}</h1>
       <p class="sous">{clair?.resume ?? famille?.nom}</p>
     </div>
+    <form class="dep-risque" action="/rappels" method="get">
+      <input type="hidden" name="risque" value={slug} />
+      <label for="dep-r">Où avez-vous acheté&nbsp;?</label>
+      <div>
+        <select id="dep-r" name="dep" onchange="this.form.requestSubmit()">
+          <option value="">Choisir un département</option>
+          {deps.map((d) => <option value={d.code}>{d.nom} ({d.code})</option>)}
+        </select>
+        <noscript><button type="submit">Voir</button></noscript>
+      </div>
+    </form>
   </div>
-  <PageDetail filtre={{ risque: slug }} params={{ risque: slug }} periode="12m">
+  <PageDetail filtre={{ risque: slug }} params={{ risque: slug }} periode={rare ? "tout" : "12m"}>
     <h2>{clair ? "En clair" : "En chiffres"}</h2>
     {clair && <p>{clair.texte}</p>}
     {clair?.attention && <p class="encadre">{clair.attention}</p>}
-    <div class="chiffre"><b>{nombre(r.n)}</b><span>rappels en 12 mois, dont {nombre(r.enCours)} encore en cours</span></div>
-    <Histogramme valeurs={barres} description={`Rappels par mois sur les 12 derniers mois, de ${barres[0]?.libelle} à ${barres.at(-1)?.libelle}`} />
+    {consigne && (
+      <>
+        <h3 class="petit-titre">Si vous avez un produit concerné</h3>
+        <p>{consigne}</p>
+      </>
+    )}
+    {rare
+      ? <div class="chiffre"><b>{nombre(r.depuis2021)}</b><span>rappels depuis 2021, aucun ces 12 derniers mois{r.enCoursTotal > 0 ? `, ${nombre(r.enCoursTotal)} encore en cours` : ""}</span></div>
+      : (
+        <>
+          <div class="chiffre"><b>{nombre(r.n)}</b><span>rappels en 12 mois, dont {nombre(r.enCours)} encore en cours</span></div>
+          <Histogramme valeurs={barres} description={`Rappels par mois sur les 12 derniers mois, de ${barres[0]?.libelle} à ${barres.at(-1)?.libelle}`} />
+        </>
+      )}
     {r.produits.length > 0 && (
       <>
-        <h3 class="petit-titre">Produits les plus touchés</h3>
-        <ul class="repartition num">
-          {r.produits.slice(0, 3).map((p) => (
-            <li><span><span>{nomSousCategorie(p.nom)}</span><span class="n">{nombre(p.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((p.n * 100) / maxP))}%`}></i></span></span></li>
-          ))}
-        </ul>
+        <h3 class="petit-titre">Produits les plus touchés{rare ? " depuis 2021" : ", sur 12 mois"}</h3>
+        <Parts total={rare ? r.depuis2021 : r.n} parts={r.produits.slice(0, 3).map((p) => ({ nom: nomSousCategorie(p.nom), n: p.n, href: `/rappels?${new URLSearchParams({ risque: slug, type: p.slug, statut: "tous", periode: rare ? "tout" : "12m" })}` }))} />
       </>
     )}
   </PageDetail>
 </Base>
+
+<style is:global>
+  .dep-risque { display: grid; gap: 4px; min-width: min(100%, 300px); }
+  .dep-risque label { font-weight: 700; color: var(--encre); font-size: 14px; }
+  .dep-risque select { width: 100%; min-height: 42px; border: 2px solid var(--encre); border-radius: 10px; padding: 0 10px; font-size: 15px; background: var(--papier); }
+</style>

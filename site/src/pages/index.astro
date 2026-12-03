@@ -1,12 +1,12 @@
 ---
-import LigneRappel from "../components/LigneRappel.astro";
+import IconeCategorie from "../components/IconeCategorie.astro";
+import ListeRappels from "../components/ListeRappels.astro";
+import Tendance from "../components/Tendance.astro";
 import Base from "../layouts/Base.astro";
 import { dateCourte, nombre, nomCategorie } from "../lib/format.ts";
 import { accueil } from "../lib/requetes.ts";
 
-const { derniers, recents, depuis, categories, risquesAlim } = await accueil();
-const maxCat = Math.max(1, ...categories.map((c) => c.n));
-const maxRisque = Math.max(1, ...risquesAlim.map((r) => r.n));
+const { prioritaires, nbPrioritaires, derniers, recents, depuis, categories, risquesAlim } = await accueil();
 const RACCOURCIS = [
   ["Listeria", "/rappels?risque=listeria-monocytogenes"],
   ["Salmonelle", "/rappels?risque=salmonella"],
@@ -20,7 +20,7 @@ const RACCOURCIS = [
   <section class="cherche">
     <div>
       <h1>Ce produit est-il rappelé&nbsp;?</h1>
-      <p class="sous">Chaque fiche vous dit si votre emballage est concerné et quoi faire.</p>
+      <p class="sous">Les rappels officiels de RappelConso, repris chaque jour et expliqués : votre emballage est-il concerné, que faire. Un site indépendant et gratuit. <a href="/a-propos">En savoir plus</a></p>
     </div>
     <div>
       <form class="recherche" role="search" action="/rappels">
@@ -28,37 +28,51 @@ const RACCOURCIS = [
         <input id="q" name="q" type="search" placeholder="Nom, marque ou les 13 chiffres du code-barres" />
         <button type="submit">Chercher</button>
       </form>
-      <div class="raccourcis">{RACCOURCIS.map(([nom, href]) => <a href={href}>{nom}</a>)}</div>
+      <div class="raccourcis">
+        <a class="scan" href="/scanner">Scanner un code-barres</a>
+        <a class="scan" href="/pres-de-chez-moi">Près de chez moi</a>
+        {RACCOURCIS.map(([nom, href]) => <a href={href}>{nom}</a>)}
+      </div>
     </div>
   </section>
 
   <div class="grille-accueil">
+    {prioritaires.length > 0 && (
+      <section class="rubrique lignes prioritaires" aria-labelledby="t-prio">
+        <div class="entete">
+          <h2 id="t-prio">À vérifier en priorité</h2>
+          <span class="compte num">{nombre(nbPrioritaires)} cette semaine</span>
+        </div>
+        <p class="prio-sous">Vendus partout en France, publiés ces 7 derniers jours, pour un risque grave pour la santé. Regardez si vous avez ces produits chez vous.</p>
+        <ListeRappels rappels={prioritaires} max={5} />
+      </section>
+    )}
     <section class="rubrique lignes derniers" aria-labelledby="t-der">
       <div class="entete">
         <h2 id="t-der">Derniers rappels publiés</h2>
         <span class="compte num">{nombre(recents)} depuis le {dateCourte(depuis)}</span>
       </div>
-      {derniers.map((r) => <LigneRappel rappel={r} />)}
+      <ListeRappels rappels={derniers} max={8} />
       <a class="plus-lien" href="/rappels">Voir tous les rappels en cours</a>
     </section>
 
     <div class="cote">
       <section class="rubrique" aria-labelledby="t-cat">
         <h2 id="t-cat">Sur 30 jours</h2>
-        <ul class="repartition num">
+        <ul class="repartition tendances num">
           {categories.map((c) => (
-            <li><a href={`/rappels?categorie=${c.slug}&periode=30j`}><span>{nomCategorie(c.slug)}</span><span class="n">{nombre(c.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((c.n * 100) / maxCat))}%`}></i></span></a></li>
+            <li><a href={`/rappels?categorie=${c.slug}&periode=30j`}><span class="cat-l"><IconeCategorie slug={c.slug} taille={20} />{nomCategorie(c.slug)}</span><Tendance serie={c.serie} /><span class="n">{nombre(c.n)}</span></a></li>
           ))}
         </ul>
       </section>
       <section class="rubrique" aria-labelledby="t-risque">
         <h2 id="t-risque">Risques en alimentation</h2>
-        <ul class="repartition num">
+        <ul class="repartition tendances num">
           {risquesAlim.map((r) => (
-            <li><a href={`/risques/${r.slug}`}><span>{r.nom}</span><span class="n">{nombre(r.n)}</span><span class="barre"><i style={`width:${Math.max(2, Math.round((r.n * 100) / maxRisque))}%`}></i></span></a></li>
+            <li><a href={`/risques/${r.slug}`}><span>{r.nom}</span><Tendance serie={r.serie} /><span class="n">{nombre(r.n)}</span></a></li>
           ))}
         </ul>
-        <p class="note">Rappels alimentaires des 30 derniers jours.</p>
+        <p class="note">Rappels alimentaires des 30 derniers jours. La courbe montre les 12 dernières périodes de 30 jours ; le point, celle-ci.</p>
       </section>
     </div>
   </div>
@@ -69,19 +83,15 @@ const RACCOURCIS = [
   @media (min-width: 1100px) { .cherche { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 40px; } }
   .cherche h1 { margin: 0; font-size: 32px; line-height: 1.05; font-weight: 700; font-stretch: 78%; letter-spacing: -.015em; }
   @media (min-width: 1100px) { .cherche h1 { font-size: 38px; } }
-  .cherche .sous { margin: 4px 0 0; color: var(--second); }
-  form.recherche { display: flex; gap: 8px; flex-wrap: wrap; }
-  form.recherche input { flex: 1 1 240px; min-height: 50px; padding: 0 16px; font-size: 16px; color: var(--encre); border: 2px solid var(--encre); border-radius: 10px; background: #fff; }
-  form.recherche button { min-height: 50px; padding: 0 22px; font-weight: 700; font-size: 16px; background: var(--main); color: #fff; border: 0; border-radius: 10px; cursor: pointer; }
-  form.recherche button:hover { background: var(--main-2); }
-  .raccourcis { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
-  .raccourcis a { display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid var(--filet); border-radius: 999px; text-decoration: none; color: var(--texte); background: var(--papier); }
-  .raccourcis a:hover { border-color: var(--main); }
+  .cherche .sous { margin: 4px 0 0; color: var(--second); max-width: 62ch; }
+  .cherche .sous a { color: var(--main); font-weight: 600; white-space: nowrap; }
   .grille-accueil { flex: 1; display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
   .grille-accueil > * { min-width: 0; }
+  @media (min-width: 1100px) { .prioritaires { grid-column: 1 / -1; } }
+  .prioritaires { border-top: 4px solid var(--ambre); }
+  .prio-sous { margin: 0 0 6px; font-size: 14px; color: var(--texte); max-width: 80ch; }
   @media (min-width: 1100px) { .grille-accueil { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
   .cote { display: grid; gap: 12px; align-content: start; }
   .cote .rubrique { padding-top: 12px; padding-bottom: 12px; }
-  .derniers .ligne { padding-top: 5px; padding-bottom: 5px; }
   .plus-lien { margin-top: 8px; font-weight: 600; }
 </style>

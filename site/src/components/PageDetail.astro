@@ -3,7 +3,7 @@
 // à gauche, rappels en cours à droite avec un onglet vers tous les rappels.
 import { nombre } from "../lib/format.ts";
 import { listeRappels, type Filtres } from "../lib/requetes.ts";
-import LigneRappel from "./LigneRappel.astro";
+import ListeRappels from "./ListeRappels.astro";
 
 interface Props {
   /** Filtre qui définit la page (ex. { risque: "salmonella" }). */
@@ -13,19 +13,25 @@ interface Props {
   titreListe?: string;
   sansMarque?: boolean;
   periode?: Filtres["periode"];
+  /** Sur téléphone, la liste des rappels avant les chiffres (marque, catégorie…). */
+  listeDAbord?: boolean;
 }
-const { filtre, params, titreListe = "Rappels en cours", sansMarque = false, periode = "tout" } = Astro.props;
+const { filtre, params, titreListe = "Rappels en cours", sansMarque = false, periode = "tout", listeDAbord = false } = Astro.props;
 const base: Filtres = { statut: "en_cours", periode, tri: "recent", page: 1, ...filtre };
 const resultat = await listeRappels(base);
 const enCours = resultat.statuts.en_cours;
 const tous = resultat.statuts.tous;
+// Peu ou pas de rappels en cours : on complète avec les derniers rappels clos,
+// pour que la page montre toujours l'historique de la marque ou du risque.
+const MAX = 9;
+const clos = resultat.rappels.length < 5 && tous > enCours ? (await listeRappels({ ...base, statut: "close" })).rappels.slice(0, MAX - resultat.rappels.length) : [];
 const lien = (statut: string) => `/rappels?${new URLSearchParams({ ...params, statut, periode })}`;
 ---
 <div class="deux large">
   <section class="rubrique" aria-label="En chiffres">
     <slot />
   </section>
-  <section class="rubrique lignes" aria-labelledby="t-liste">
+  <section class:list={["rubrique lignes", { "liste-d-abord": listeDAbord }]} aria-labelledby="t-liste">
     <div class="entete">
       <h2 id="t-liste">{titreListe}</h2>
       <nav class="onglets-l" aria-label="Statut">
@@ -34,12 +40,22 @@ const lien = (statut: string) => `/rappels?${new URLSearchParams({ ...params, st
       </nav>
     </div>
     {resultat.rappels.length > 0
-      ? resultat.rappels.slice(0, 9).map((r) => <LigneRappel rappel={r} sansMarque={sansMarque} />)
-      : <p class="compte">Aucun rappel en cours. <a href={lien("tous")}>Voir les rappels clos</a></p>}
+      ? <ListeRappels rappels={resultat.rappels} max={MAX} sansMarque={sansMarque} masquerCategorie={!!filtre.categorie} />
+      : <p class="compte">Aucun rappel en cours.</p>}
+    {clos.length > 0 && (
+      <>
+        <h3 class="sous-liste">Derniers rappels clos</h3>
+        <ListeRappels rappels={clos} annee masquerStatut sansMarque={sansMarque} masquerCategorie={!!filtre.categorie} />
+        <a class="plus-lien" href={lien("tous")}>Voir les {nombre(tous)} rappels</a>
+      </>
+    )}
     {enCours > 9 && <a class="plus-lien" href={lien("en_cours")}>Voir les {nombre(enCours)} rappels en cours</a>}
+    <p class="lien-flux"><a href={`/flux.xml?${new URLSearchParams(params)}`}>Suivre ces rappels avec un lecteur de flux (RSS)</a></p>
   </section>
 </div>
 
 <style is:global>
   .plus-lien { margin-top: 8px; font-weight: 600; }
+  @media (max-width: 1099px) { .liste-d-abord { order: -1; } }
+  .sous-liste { font-size: 15px; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--filet); color: var(--second); }
 </style>
