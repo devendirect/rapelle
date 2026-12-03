@@ -1,0 +1,11 @@
+# Documents de travail et outils de conception : jamais versionnés.
+documents-projet/
+maquettes/
+.claude/
+.impeccable/
+skills-lock.json
+
+# Dépendances et secrets, partout dans le dépôt.
+node_modules/
+.env
+*.log
