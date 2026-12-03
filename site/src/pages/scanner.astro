@@ -1,0 +1,194 @@
+---
+// Scanner un code-barres avec l'appareil photo : réponse immédiate « rappelé
+// ou non ». Sans caméra (ordinateur, refus d'autorisation), la saisie des
+// chiffres donne la même réponse.
+import Base from "../layouts/Base.astro";
+---
+<Base titre="Scanner un produit" rubrique="scanner" description="Scannez le code-barres d'un produit avec votre téléphone pour savoir tout de suite s'il fait l'objet d'un rappel.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Scanner</p>
+      <h1>Scanner un produit</h1>
+      <p class="sous">Visez le code-barres de l'emballage : vous saurez tout de suite si le produit a été rappelé.</p>
+    </div>
+  </div>
+  <div class="scan-grille">
+    <section class="rubrique scan-cadre" aria-label="Caméra">
+      <div class="viseur" id="viseur" hidden>
+        <video id="video" playsinline muted></video>
+        <span class="cible" aria-hidden="true"></span>
+      </div>
+      <div class="scan-depart" id="depart">
+        <button type="button" class="btn-scan" id="activer">Activer la caméra</button>
+        <p class="compte">L'image reste sur votre téléphone : seul le numéro lu est envoyé pour chercher un rappel.</p>
+      </div>
+      <p class="etat-scan" id="etat" aria-live="polite"></p>
+      <form class="saisie-code" id="saisie" action="/rappels" method="get">
+        <label for="code">Ou tapez les chiffres sous le code-barres</label>
+        <div>
+          <input id="code" name="q" inputmode="numeric" autocomplete="off" pattern="[0-9 ]{8,17}" placeholder="3 017620 422003" />
+          <button type="submit">Vérifier</button>
+        </div>
+      </form>
+    </section>
+    <section class="rubrique zone-res vide" id="zone-res" aria-labelledby="t-res">
+      <h2 id="t-res">Résultat</h2>
+      <div id="resultat" aria-live="polite">
+        <p class="compte">Dès qu'un code-barres est lu, vous saurez s'il fait l'objet d'un rappel en cours, d'un rappel passé, ou d'aucun rappel connu.</p>
+      </div>
+      <div class="suivre" id="suivre" hidden>
+        <label for="nom-produit">Suivre ce produit : être prévenu s'il est rappelé plus tard</label>
+        <div>
+          <input id="nom-produit" placeholder="Nom pour vous en souvenir (facultatif)" maxlength="80" />
+          <button type="button" id="ajouter">Ajouter à mes produits</button>
+        </div>
+        <p class="compte" id="suivi-etat"></p>
+      </div>
+    </section>
+  </div>
+  <p class="note scan-pied"><a href="/mes-produits">Mes produits suivis</a> : la liste reste sur cet appareil.</p>
+</Base>
+
+<script>
+  import { cleValide, creerDetecteur, type Detecteur } from "../lib/client/detecteur.ts";
+  import { ajouterMonProduit, estSuivi, nomOff, verifierCodesComplet } from "../lib/client/mes-produits.ts";
+  import { verdictHtml } from "../lib/client/resultat-code.ts";
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const video = $<HTMLVideoElement>("video");
+  const etat = $("etat");
+  const resultat = $("resultat");
+  const suivre = $("suivre");
+  const nomProduit = $<HTMLInputElement>("nom-produit");
+  const suiviEtat = $("suivi-etat");
+  let codeCourant = "";
+  // Nom du produit selon Open Food Facts, pour nommer automatiquement « Mes produits ».
+  let nomConnu = "";
+  let flux: MediaStream | null = null;
+  let detecteur: Detecteur | null = null;
+  let enPause = false;
+
+  async function montrer(code: string) {
+    codeCourant = code;
+    document.getElementById("zone-res")!.classList.remove("vide");
+    resultat.innerHTML = `<p class="compte">Recherche des rappels pour ${code}…</p>`;
+    try {
+      const { rappels, europe, produits } = await verifierCodesComplet([code]);
+      nomConnu = nomOff(produits.find((p) => p.nom));
+      resultat.innerHTML = verdictHtml(code, rappels, europe, produits);
+      suivre.hidden = false;
+      nomProduit.value = "";
+      suiviEtat.textContent = estSuivi(code) ? "Ce produit est déjà dans vos produits suivis." : "";
+      resultat.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch {
+      resultat.innerHTML = `<p class="compte">La vérification a échoué. Vérifiez votre connexion et réessayez.</p>`;
+    }
+  }
+
+  // Deux lectures identiques de suite avant de répondre : évite les chiffres mal lus.
+  let derniereLecture = "";
+  async function boucle() {
+    if (!detecteur || !flux) return;
+    if (!enPause && video.readyState >= 2) {
+      try {
+        const codes = await detecteur.detect(video);
+        const lu = codes.map((c) => c.rawValue).find(cleValide);
+        if (lu && lu === derniereLecture) {
+          enPause = true;
+          navigator.vibrate?.(80);
+          etat.innerHTML = `Code lu : <b>${lu}</b>. <button type="button" id="reprendre">Scanner un autre produit</button>`;
+          $("reprendre").addEventListener("click", () => {
+            enPause = false;
+            derniereLecture = "";
+            etat.textContent = "Visez le code-barres.";
+          });
+          await montrer(lu);
+        }
+        derniereLecture = lu ?? "";
+      } catch {
+        // Image illisible : on passe à la suivante.
+      }
+    }
+    setTimeout(boucle, 200);
+  }
+
+  $("activer").addEventListener("click", async () => {
+    etat.textContent = "Ouverture de la caméra…";
+    try {
+      flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+    } catch {
+      etat.textContent = "Impossible d'ouvrir la caméra (autorisation refusée ou appareil sans caméra). Tapez les chiffres ci-dessous.";
+      return;
+    }
+    video.srcObject = flux;
+    await video.play();
+    $("viseur").hidden = false;
+    $("depart").hidden = true;
+    etat.textContent = "Chargement du lecteur…";
+    try {
+      detecteur = await creerDetecteur();
+    } catch {
+      etat.textContent = "Ce navigateur ne sait pas lire les codes-barres. Tapez les chiffres ci-dessous.";
+      return;
+    }
+    etat.textContent = "Visez le code-barres.";
+    boucle();
+  });
+
+  // Saisie manuelle : réponse sur place si le code est valide, sinon recherche classique.
+  $<HTMLFormElement>("saisie").addEventListener("submit", (e) => {
+    const code = $<HTMLInputElement>("code").value.replace(/\D/g, "");
+    if (!cleValide(code)) return;
+    e.preventDefault();
+    montrer(code);
+  });
+
+  $("ajouter").addEventListener("click", () => {
+    if (!codeCourant) return;
+    const libelle = nomConnu || (resultat.querySelector(".liste-v b")?.textContent ?? "");
+    const ok = ajouterMonProduit(codeCourant, nomProduit.value || libelle);
+    suiviEtat.innerHTML = ok
+      ? `Ajouté. <a href="/mes-produits">Voir mes produits</a>`
+      : "Impossible d'enregistrer sur cet appareil (navigation privée ?).";
+  });
+
+  // Coupe la caméra quand on quitte la page.
+  window.addEventListener("pagehide", () => flux?.getTracks().forEach((t) => t.stop()));
+</script>
+
+<style is:global>
+  .scan-grille { display: grid; gap: 14px; }
+  @media (max-width: 899px) { .zone-res.vide { display: none; } }
+  .scan-pied { margin: 0 0 14px; font-size: 14px; }
+  @media (min-width: 900px) { .scan-grille { grid-template-columns: minmax(0, 480px) minmax(0, 1fr); align-items: start; } }
+  .viseur { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 3 / 4; max-height: 60vh; margin: 0 auto 10px; }
+  .viseur video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cible { position: absolute; left: 10%; right: 10%; top: 38%; height: 24%; border: 3px solid #fff; border-radius: 10px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); }
+  .scan-depart { display: grid; gap: 8px; justify-items: start; padding: 8px 0 14px; }
+  .btn-scan { background: var(--main); color: #fff; border: 0; border-radius: 12px; font-size: 17px; font-weight: 700; padding: 14px 20px; cursor: pointer; }
+  .btn-scan:hover { background: var(--main-2); }
+  .etat-scan { min-height: 1.5em; margin: 0 0 10px; }
+  .etat-scan button { margin-left: 6px; background: none; border: 0; color: var(--main); font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; font-size: 15px; }
+  .saisie-code { display: grid; gap: 6px; border-top: 1px solid var(--filet); padding-top: 12px; }
+  .saisie-code label, .suivre label { font-weight: 600; color: var(--encre); }
+  .saisie-code div, .suivre div { display: flex; gap: 8px; flex-wrap: wrap; }
+  .saisie-code input, .suivre input { flex: 1 1 200px; min-height: 44px; border: 2px solid var(--encre); border-radius: 10px; padding: 0 12px; font-size: 16px; }
+  .saisie-code button, .suivre button { min-height: 44px; border: 0; border-radius: 10px; background: var(--main); color: #fff; font-weight: 700; padding: 0 16px; cursor: pointer; }
+  .verdict-code { border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; border: 2px solid var(--filet); }
+  .verdict-code.rappele { background: var(--brique-fond); border-color: var(--brique-filet); }
+  .verdict-code.clos { background: var(--fond); }
+  .verdict-code.rien { background: var(--sauge-fond); border-color: var(--sauge-filet); }
+  .verdict-code p { margin: 0 0 6px; }
+  .titre-v { font-size: 19px; font-weight: 800; color: var(--encre); }
+  .rappele .titre-v { color: var(--brique-texte); }
+  .code-v { font-variant-numeric: tabular-nums; color: var(--second); font-size: 14px; }
+  .liste-v { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+  .liste-v li { background: var(--papier); border-radius: 10px; padding: 10px 12px; display: grid; gap: 3px; }
+  .liste-v a { color: var(--encre); }
+  .meta-v, .precis-v { font-size: 13.5px; color: var(--texte); }
+  .btn-v { justify-self: start; margin-top: 4px; font-weight: 700; color: var(--main) !important; }
+  .suivre { display: grid; gap: 6px; padding: 10px 0; }
+  .produit-v { font-size: 16px; color: var(--encre); }
+  .titre-europe { font-weight: 800; color: var(--encre); margin: 12px 0 0 !important; }
+  .source-v { font-size: 12.5px; color: var(--second); margin: 8px 0 0 !important; }
+</style>

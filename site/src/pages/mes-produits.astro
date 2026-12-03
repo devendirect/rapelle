@@ -1,0 +1,108 @@
+---
+// Les produits suivis par la personne (gardés sur son appareil) et leur état :
+// rappel en cours, rappel passé, ou rien de connu.
+import Base from "../layouts/Base.astro";
+---
+<Base titre="Mes produits" rubrique="mes-produits" noindex description="Les produits que vous suivez sur cet appareil, et ceux qui font l'objet d'un rappel.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Mes produits</p>
+      <h1>Mes produits</h1>
+      <p class="sous">Les produits que vous gardez chez vous. Si l'un d'eux est rappelé, un bandeau vous prévient à votre prochaine visite.</p>
+    </div>
+  </div>
+  <section class="rubrique" aria-labelledby="t-mp">
+    <h2 id="t-mp" class="sr">Liste</h2>
+    <div id="liste-mp" aria-live="polite"><p class="compte">Chargement…</p></div>
+    <p class="note">
+      Cette liste reste sur cet appareil et ce navigateur : elle n'est envoyée nulle part, sauf les codes-barres au moment de
+      la vérification. Vider les données du navigateur l'efface.
+    </p>
+  </section>
+</Base>
+
+<script>
+  import { libelleProduit, urlFiche } from "../lib/format.ts";
+  import { html, lireMesProduits, retirerMonProduit, verifierCodesComplet, type AlerteEurope, type RappelDuCode } from "../lib/client/mes-produits.ts";
+
+  const zone = document.getElementById("liste-mp")!;
+
+  async function afficher() {
+    const produits = lireMesProduits();
+    if (produits.length === 0) {
+      zone.innerHTML = `<div class="mp-vide">
+        <p><b>Vous ne suivez aucun produit pour l'instant.</b></p>
+        <ol>
+          <li>Scannez le code-barres d'un produit que vous gardez chez vous : lait infantile, conserves, petit électroménager, jouet…</li>
+          <li>Choisissez « Ajouter à mes produits ».</li>
+          <li>S'il est rappelé un jour, un bandeau vous prévient dès votre prochaine visite sur Rappelle.</li>
+        </ol>
+        <a class="btn-scan-lien" href="/scanner">Scanner un produit</a>
+      </div>`;
+      return;
+    }
+    let rappels: RappelDuCode[] = [];
+    let europe: AlerteEurope[] = [];
+    let erreur = false;
+    try {
+      ({ rappels, europe } = await verifierCodesComplet(produits.map((p) => p.code)));
+    } catch {
+      erreur = true;
+    }
+    const alerteParCode = new Map<string, AlerteEurope>();
+    for (const a of europe) if (!alerteParCode.has(a.code)) alerteParCode.set(a.code, a);
+    const parCode = new Map<string, RappelDuCode[]>();
+    for (const r of rappels) parCode.set(r.code, [...(parCode.get(r.code) ?? []), r]);
+    // Rappels en cours d'abord.
+    const rang = (code: string) =>
+      (parCode.get(code) ?? []).some((r) => r.statut === "en_cours") ? 0 : alerteParCode.has(code) ? 1 : parCode.has(code) ? 2 : 3;
+    const tries = [...produits].sort((a, b) => rang(a.code) - rang(b.code));
+    zone.innerHTML =
+      (erreur ? `<p class="compte">La vérification a échoué : vérifiez votre connexion.</p>` : "") +
+      `<ul class="mp">${tries
+        .map((p) => {
+          const rs = parCode.get(p.code) ?? [];
+          const enCours = rs.find((r) => r.statut === "en_cours");
+          const etat = enCours
+            ? `<span class="mp-etat rappele">Rappel en cours</span> <a href="${urlFiche(enCours.numero)}">Que faire ?</a>`
+            : alerteParCode.has(p.code)
+              ? `<span class="mp-etat rappele">Signalé en Europe</span> <a href="${html(alerteParCode.get(p.code)!.lien ?? "/scanner")}" rel="external">Voir l'alerte</a>`
+              : rs[0]
+                ? `<span class="mp-etat clos">Rappelé par le passé</span> <a href="${urlFiche(rs[0].numero)}">Voir la fiche</a>`
+                : `<span class="mp-etat ok">Aucun rappel connu</span>`;
+          const nom = p.nom || (rs[0] ? libelleProduit(rs[0].libelle) : "Produit sans nom");
+          return `<li><div><b>${html(nom)}</b><span class="mp-code">${html(p.code)}, suivi depuis le ${new Date(p.ajoute).toLocaleDateString("fr-FR")}</span></div>
+            <div class="mp-droite">${etat} <button type="button" data-retirer="${html(p.code)}">Retirer</button></div></li>`;
+        })
+        .join("")}</ul>
+      <p class="mp-ajout"><a class="btn-scan-lien" href="/scanner">Scanner un autre produit</a></p>`;
+  }
+
+  zone.addEventListener("click", (e) => {
+    const code = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-retirer]")?.dataset.retirer;
+    if (!code) return;
+    retirerMonProduit(code);
+    afficher();
+  });
+  afficher();
+</script>
+
+<style is:global>
+  .mp-vide { display: grid; gap: 8px; max-width: 62ch; }
+  .mp-vide p, .mp-vide ol { margin: 0; }
+  .mp-vide ol { padding-left: 22px; display: grid; gap: 4px; }
+  .mp-vide .btn-scan-lien { justify-self: start; margin-top: 4px; }
+  .mp-ajout { margin: 12px 0 0; }
+  .btn-scan-lien { display: inline-block; align-self: center; background: var(--main); color: #fff; text-decoration: none; font-weight: 700; padding: 11px 16px; border-radius: 10px; }
+  .mp { list-style: none; margin: 0; padding: 0; }
+  .mp li { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 10px 4px; border-top: 1px solid var(--filet); }
+  .mp li:first-child { border-top: 0; }
+  .mp b { display: block; color: var(--encre); }
+  .mp-code { font-size: 13px; color: var(--second); font-variant-numeric: tabular-nums; }
+  .mp-droite { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+  .mp-etat { font-weight: 700; font-size: 13px; padding: 3px 9px; border-radius: 999px; }
+  .mp-etat.rappele { background: var(--brique-fond); color: var(--brique-texte); }
+  .mp-etat.clos { background: var(--fond); color: var(--second); }
+  .mp-etat.ok { background: var(--sauge-fond); color: var(--sauge); }
+  .mp-droite button { background: none; border: 1px solid var(--filet); border-radius: 8px; padding: 4px 10px; cursor: pointer; color: var(--texte); }
+</style>
