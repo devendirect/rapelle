@@ -1,0 +1,74 @@
+---
+import PageInfo from "../components/PageInfo.astro";
+---
+<PageInfo page="mentions-legales" titre="Mentions légales" sous="Qui édite et héberge Rappelle, d'où viennent ses données et sous quelle licence." description="Éditeur, hébergeur, sources et licence des données de Rappelle.">
+  <h2>Éditeur</h2>
+  <p>
+    Rappelle (rappelle.fr) est édité à titre non professionnel par DevEnDirect, un particulier. Conformément à
+    l'article 6-III-2 de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l'économie numérique (LCEN), qui
+    permet aux éditeurs non professionnels de préserver leur anonymat, ses coordonnées complètes ont été communiquées
+    à l'hébergeur indiqué ci-dessous.
+  </p>
+  <p>Contact : [à compléter : adresse électronique du projet].</p>
+  <h2>Hébergement</h2>
+  <p>
+    IONOS SARL<br />
+    7 place de la Gare, BP 70109, 57200 Sarreguemines Cedex, France<br />
+    Téléphone : 09 70 80 89 11<br />
+    SIREN : 431 303 775
+  </p>
+  <h2>Données</h2>
+  <p>
+    Les rappels proviennent du jeu de données « RappelConso » publié par la DGCCRF sur <a href="https://data.economie.gouv.fr" rel="external">data.economie.gouv.fr</a>,
+    réutilisé sous <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" rel="external">Licence Ouverte 2.0</a>.
+    Les photos de produits sont celles publiées avec les fiches officielles. Rappelle met ces données en forme ;
+    la fiche officielle fait foi.
+  </p>
+  <p>
+    Établissements agréés (nom et adresse derrière la marque de salubrité) : jeu de données « Alim'confiance » du
+    ministère de l'Agriculture. Communes : geo.api.gouv.fr. Contours des départements : IGN (Admin Express), version
+    simplifiée par Etalab. Ces trois sources sont réutilisées sous Licence Ouverte 2.0. Carte affichée avec MapLibre.
+    Magasins : © les contributeurs d'<a href="https://www.openstreetmap.org/copyright" rel="external">OpenStreetMap</a>,
+    via la Base Nationale des Commerces Ouverte (BANCO), sous licence ODbL. Alertes européennes : Safety Gate, Commission
+    européenne, réutilisées conformément à la décision 2011/833/UE. Population : Insee, populations légales, via geo.api.gouv.fr. Zones de production
+    conchylicole : Sandre (Système d'information sur l'eau), d'après les arrêtés préfectoraux, Licence Ouverte 2.0.
+    Informations produits complémentaires (nom courant, photo de secours) : <a href="https://fr.openfoodfacts.org" rel="external">Open Food Facts</a>,
+    base collaborative sous licence ODbL, photos sous licence CC BY-SA ; elles ne remplacent jamais la fiche officielle.
+  </p>
+  <h2>Marques et enseignes</h2>
+  <p>
+    Rappelle est un site indépendant. Il n'a aucun lien avec l'administration, ni avec les entreprises, marques et
+    enseignes citées, qui ne l'ont ni approuvé ni financé. Leurs noms appartiennent à leurs propriétaires ; ils sont
+    cités uniquement pour indiquer quel produit est rappelé et où il a été vendu, comme sur la fiche officielle.
+  </p>
+  <h2>Données personnelles et cookies</h2>
+  <p>Rappelle ne demande aucun compte, ne dépose aucun cookie de suivi et n'utilise pas d'outil de mesure d'audience tiers.</p>
+  <p>
+    « Mes produits » : les codes-barres que vous choisissez de suivre sont gardés uniquement dans votre navigateur (stockage
+    local), jamais sur nos serveurs. Ils sont envoyés seulement au moment de vérifier les rappels, sans être enregistrés.
+    Le scanner utilise la caméra de votre appareil : aucune image n'est transmise.
+  </p>
+  <p>Le détail est sur la page <a href="/confidentialite">Confidentialité</a>.</p>
+  <h2>Contenus et licences</h2>
+  <ul>
+    <li><b>Données et photos des fiches</b> : propriété de leurs sources, sous la licence de chacune (voir « Données » ci-dessus).</li>
+    <li><b>Textes originaux</b> (explications des risques, consignes reformulées, pages du site), <b>logo et icônes</b> : © Rappelle.</li>
+    <li><b>Nom et logo « Rappelle »</b> : ne pas les utiliser pour faire croire à un partenariat ou à un service officiel.</li>
+  </ul>
+  <h2>Responsabilité</h2>
+  <p>
+    Les informations du site sont données à titre indicatif. Elles reprennent des sources officielles et ouvertes, mises en
+    forme automatiquement : elles peuvent contenir des erreurs ou des oublis, et la fiche officielle de RappelConso fait foi.
+    Elles ne remplacent pas l'avis d'un médecin ou d'un pharmacien. En cas d'urgence, appelez le 15 ou le 112 ; pour une
+    intoxication, un <a href="https://centres-antipoison.net" rel="external">centre antipoison</a>.
+  </p>
+  <p>
+    Un produit absent de Rappelle n'est pas pour autant sans risque : certains rappels ne donnent ni code-barres ni lot, ou
+    renvoient à une liste en PDF. Les liens vers d'autres sites sont donnés pour information ; Rappelle n'en contrôle pas le contenu.
+  </p>
+  <Fragment slot="cote">
+  <h2>La fiche officielle fait foi</h2>
+  <p>Rappelle met en forme les données publiques de RappelConso. En cas de différence, c'est la fiche officielle qui compte.</p>
+  <p><a href="https://rappel.conso.gouv.fr" rel="external">Ouvrir RappelConso</a></p>
+  </Fragment>
+</PageInfo>

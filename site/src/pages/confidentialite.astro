@@ -1,0 +1,59 @@
+---
+import PageInfo from "../components/PageInfo.astro";
+---
+<PageInfo page="confidentialite" titre="Confidentialité" sous="Ce que Rappelle garde, et surtout ce qu'il ne garde pas." description="Ce que Rappelle garde, et surtout ce qu'il ne garde pas : pas de compte, pas de cookie de suivi, vos listes restent sur votre appareil.">
+  <h2>Ce que Rappelle ne fait pas</h2>
+  <ul>
+    <li>Il ne demande ni compte, ni adresse e-mail, ni nom.</li>
+    <li>Il ne dépose aucun cookie, ni de suivi ni de publicité.</li>
+    <li>Il n'utilise aucun outil de mesure d'audience ni aucun service tiers qui verrait vos visites. Les polices et la carte sont servies par Rappelle lui-même.</li>
+    <li>Il ne vend ni ne transmet aucune donnée.</li>
+  </ul>
+
+  <h2>Ce qui reste sur votre appareil</h2>
+  <p>
+    Certaines fonctions gardent une petite liste dans votre navigateur (stockage local). Elle ne quitte pas votre appareil,
+    Rappelle ne peut pas la lire, et elle disparaît si vous videz les données du site dans votre navigateur.
+  </p>
+  <ul>
+    <li><b>Mes produits</b> : les codes-barres que vous choisissez de suivre.</li>
+    <li><b>Vos enseignes</b> : les enseignes marquées d'une étoile.</li>
+    <li><b>Près de chez moi</b> : votre commune, votre département et les enseignes proches, pour vous les proposer à la visite suivante.</li>
+    <li>Pendant une visite seulement : le résultat de la vérification de vos produits, pour ne pas la refaire à chaque page.</li>
+  </ul>
+
+  <h2>Ce qui passe par le serveur, sans être gardé</h2>
+  <ul>
+    <li>
+      <b>Vérifier vos produits</b> : pour savoir si un produit suivi est rappelé, son code-barres est envoyé au serveur, qui
+      répond aussitôt. Rappelle ne l'enregistre pas et ne peut pas le relier à vous.
+    </li>
+    <li>
+      <b>Scanner</b> : la caméra est lue sur votre téléphone. Aucune image n'est envoyée, seulement les chiffres du
+      code-barres une fois lus.
+    </li>
+    <li>
+      <b>Me localiser</b> : votre position n'est demandée que si vous appuyez sur le bouton, et votre navigateur vous
+      demande d'abord votre accord. Elle est arrondie à une centaine de mètres sur votre appareil avant d'être envoyée,
+      sert à trouver les magasins proches, puis n'est pas conservée.
+    </li>
+  </ul>
+  <p>
+    Comme pour tout site, l'hébergeur garde quelques jours des journaux techniques (adresse IP, page demandée, date), pour
+    la sécurité et la résolution de pannes. Ils ne servent à rien d'autre.
+  </p>
+
+  <h2>Vos droits</h2>
+  <p>
+    Rappelle ne garde aucune donnée qui permette de vous identifier : il n'y a donc rien à consulter, corriger ou
+    supprimer de notre côté. Pour effacer vos listes, videz les données du site dans votre navigateur, ou retirez les
+    produits et les enseignes un par un. Pour toute question, voir les <a href="/mentions-legales">mentions légales</a>.
+    Vous pouvez aussi vous adresser à la <a href="https://www.cnil.fr" rel="external">CNIL</a>.
+  </p>
+  <Fragment slot="cote">
+  <h2>En bref</h2>
+  <p>Pas de compte, pas de cookie de suivi, pas de mesure d'audience.</p>
+  <p>Ce que vous suivez reste sur votre appareil.</p>
+  <p>Rien qui permette de vous identifier n'est gardé.</p>
+  </Fragment>
+</PageInfo>

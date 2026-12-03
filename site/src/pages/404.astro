@@ -1,0 +1,27 @@
+---
+import Base from "../layouts/Base.astro";
+Astro.response.status = 404;
+---
+<Base titre="Page introuvable" noindex>
+  <div class="page-tete">
+    <div>
+      <h1>Cette page n'existe pas</h1>
+      <p class="sous">L'adresse est peut-être incomplète, ou la fiche a été retirée par la source officielle.</p>
+    </div>
+  </div>
+  <section class="rubrique page-texte">
+    <h2>Cherchez votre produit</h2>
+    <form class="recherche-404" role="search" action="/rappels">
+      <label for="q404" class="sr">Rechercher un produit</label>
+      <input id="q404" name="q" type="search" placeholder="Nom, marque ou les 13 chiffres du code-barres" />
+      <button type="submit">Chercher</button>
+    </form>
+    <p>Ou consultez <a href="/rappels">les rappels en cours</a>, ou revenez à <a href="/">l'accueil</a>.</p>
+  </section>
+</Base>
+
+<style>
+  .recherche-404 { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
+  .recherche-404 input { flex: 1 1 240px; min-height: 46px; padding: 0 14px; font-size: 16px; border: 2px solid var(--encre); border-radius: 10px; }
+  .recherche-404 button { min-height: 46px; padding: 0 20px; font-weight: 700; background: var(--main); color: #fff; border: 0; border-radius: 10px; cursor: pointer; }
+</style>

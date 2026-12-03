@@ -1,0 +1,57 @@
+---
+// Mise en page des pages d'information (À propos, Confidentialité, Mentions
+// légales) : navigation entre ces pages à gauche, texte au centre, sommaire et
+// encadré à droite. Le sommaire est tiré des titres <h2> du texte.
+import Base from "../layouts/Base.astro";
+
+interface Props {
+  page: "a-propos" | "confidentialite" | "mentions-legales";
+  titre: string;
+  h1?: string;
+  sous?: string;
+  description: string;
+}
+const { page, titre, h1 = titre, sous, description } = Astro.props;
+
+const PAGES = [
+  ["a-propos", "/a-propos", "À propos"],
+  ["confidentialite", "/confidentialite", "Confidentialité"],
+  ["mentions-legales", "/mentions-legales", "Mentions légales"],
+] as const;
+
+// Chaque <h2> reçoit un identifiant tiré de son texte, pour le sommaire.
+const sansTags = (s: string) => s.replace(/<[^>]+>/g, "").trim();
+const ancre = (s: string) =>
+  sansTags(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const sommaire: { id: string; texte: string }[] = [];
+const html = (await Astro.slots.render("default")).replace(/<h2([^>]*)>([\s\S]*?)<\/h2>/g, (_, attrs: string, contenu: string) => {
+  const id = ancre(contenu);
+  sommaire.push({ id, texte: sansTags(contenu) });
+  return `<h2${attrs} id="${id}">${contenu}</h2>`;
+});
+const cote = Astro.slots.has("cote") ? await Astro.slots.render("cote") : "";
+---
+<Base titre={titre} description={description}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / {titre}</p>
+      <h1>{h1}</h1>
+      {sous && <p class="sous">{sous}</p>}
+    </div>
+  </div>
+  <div class="info-grille">
+    <nav class="info-nav" aria-label="Pages d'information">
+      {PAGES.map(([cle, href, nom]) => <a href={href} aria-current={cle === page ? "page" : undefined}>{nom}</a>)}
+    </nav>
+    <article class="rubrique page-texte info-texte" set:html={html} />
+    <aside class="info-cote">
+      {sommaire.length > 2 && (
+        <nav class="info-sommaire" aria-label="Sur cette page">
+          <p>Sur cette page</p>
+          <ol>{sommaire.map((s) => <li><a href={`#${s.id}`}>{s.texte}</a></li>)}</ol>
+        </nav>
+      )}
+      {cote && <div class="info-encadre" set:html={cote} />}
+    </aside>
+  </div>
+</Base>

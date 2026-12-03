@@ -1,0 +1,56 @@
+---
+import PageInfo from "../components/PageInfo.astro";
+import { ligne } from "../lib/db.ts";
+import { dateLongue, heure, nombre } from "../lib/format.ts";
+import { derniereMiseAJour } from "../lib/requetes.ts";
+
+const [maj, total] = await Promise.all([
+  derniereMiseAJour(),
+  ligne<{ n: number; enCours: number }>(
+    `SELECT count(*)::int AS n, count(*) FILTER (WHERE statut = 'en_cours')::int AS "enCours" FROM fiche WHERE presente_dans_source`,
+  ),
+]);
+---
+<PageInfo page="a-propos" titre="À propos" h1="Comment fonctionne Rappelle" sous="D'où viennent les rappels, ce que le site y ajoute, et ses limites." description="D'où viennent les rappels publiés sur Rappelle, comment ils sont mis à jour et ce que le site y ajoute.">
+  <h2>D'où viennent les rappels</h2>
+  <p>
+    Chaque rappel vient de <a href="https://rappel.conso.gouv.fr" rel="external">RappelConso</a>, le site officiel
+    où les entreprises déclarent leurs rappels de produits, sous le contrôle de l'administration.
+    Les données sont publiques, sous Licence Ouverte 2.0.
+  </p>
+  <p>
+    Rappelle les reprend automatiquement chaque jour{maj && <>, la dernière fois le {dateLongue(maj)} à {heure(maj)}</>}.
+    Le site compte {nombre(total?.n ?? 0)} rappels publiés depuis 2021, dont {nombre(total?.enCours ?? 0)} encore en cours.
+  </p>
+  <h2>Ce que Rappelle ajoute</h2>
+  <ul>
+    <li>Une réponse à « Suis-je concerné ? » : les codes-barres, lots et dates à comparer avec votre emballage.</li>
+    <li>Les consignes et les risques expliqués simplement, sans changer leur sens.</li>
+    <li>Le lieu de vente traduit en départements et en régions, et les enseignes reconnues, pour filtrer près de chez vous.</li>
+    <li>Le suivi de chaque fiche : date de fin du rappel, modifications apportées par la source.</li>
+  </ul>
+  <h2>Un site indépendant</h2>
+  <p>
+    Rappelle n'a aucun lien avec l'administration, ni avec les marques et les enseignes citées, qui ne l'ont ni
+    approuvé ni financé. Leurs noms servent seulement à dire quel produit est rappelé et où il a été vendu.
+  </p>
+  <h2>Ses limites</h2>
+  <p>
+    <b>La fiche officielle fait foi.</b> La reconnaissance automatique des lieux, des enseignes et des marques peut
+    se tromper ou rester incomplète ; chaque fiche renvoie vers sa version sur RappelConso.
+  </p>
+  <p>
+    <b>Les chiffres ne classent pas les marques ni les magasins.</b> Une enseigne ou une marque qui vend beaucoup de
+    produits apparaît mécaniquement plus souvent dans les rappels.
+  </p>
+  <p>
+    <b>En cas de doute sur votre santé</b>, demandez conseil à votre médecin ou à votre pharmacien. En urgence, appelez le 15
+    ou un centre antipoison.
+  </p>
+  <Fragment slot="cote">
+    <h2>En chiffres</h2>
+    <p><span class="chiffre num">{nombre(total?.n ?? 0)}</span>rappels publiés depuis 2021</p>
+    <p><span class="chiffre num">{nombre(total?.enCours ?? 0)}</span>encore en cours</p>
+    {maj && <p>Mis à jour chaque jour, la dernière fois le {dateLongue(maj)} à {heure(maj)}.</p>}
+  </Fragment>
+</PageInfo>

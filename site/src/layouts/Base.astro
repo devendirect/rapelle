@@ -7,70 +7,219 @@ import { derniereMiseAJour } from "../lib/requetes.ts";
 interface Props {
   titre: string;
   description?: string;
-  rubrique?: "rappels" | "categories" | "risques" | "marques" | "enseignes" | undefined;
+  rubrique?: "rappels" | "categories" | "risques" | "marques" | "enseignes" | "carte" | "pres" | "scanner" | "mes-produits" | undefined;
   recherche?: string | undefined;
+  /** Image de partage (photo du produit) ; sinon l'image générique du site. */
+  image?: string | null | undefined;
+  /** Page à ne pas indexer (recherches, filtres très combinés). */
+  noindex?: boolean;
+  /** Données structurées schema.org, sérialisées en JSON-LD. */
+  jsonLd?: Record<string, unknown> | undefined;
+  /** Flux RSS des rappels de la page (/flux.xml?…). */
+  flux?: string | undefined;
 }
 
-const { titre, description = "Les rappels de produits en France, en clair : votre produit est-il concerné, que faire, quels risques.", rubrique, recherche = "" } = Astro.props;
+const {
+  titre,
+  description = "Les rappels de produits en France, en clair : votre produit est-il concerné, que faire, quels risques.",
+  rubrique,
+  recherche = "",
+  image,
+  noindex = false,
+  jsonLd,
+  flux,
+} = Astro.props;
+const titreComplet = titre === "Rappelle" ? "Rappelle — Les rappels produits, en clair" : `${titre} — Rappelle`;
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const canonique = new URL(Astro.url.pathname, site).href;
+const imagePartage = image ? new URL(image, site).href : new URL("/og.png", site).href;
 const miseAJour = await derniereMiseAJour();
+// Pastille verte « à jour » seulement si la dernière mise à jour (quotidienne) a moins de 30 heures.
+const recent = !!miseAJour && Date.now() - new Date(miseAJour).getTime() < 30 * 3600 * 1000;
 
+// Menu principal : quatre besoins. Les pages pour explorer (catégories, risques…)
+// restent dans « Explorer », dans les filtres de la liste et dans le pied de page.
 const NAV = [
   ["rappels", "/rappels", "Rappels"],
+  ["pres", "/pres-de-chez-moi", "Près de chez moi"],
+  ["scanner", "/scanner", "Scanner"],
+  ["mes-produits", "/mes-produits", "Mes produits"],
+] as const;
+const EXPLORER = [
   ["categories", "/categories", "Catégories"],
   ["risques", "/risques", "Risques"],
   ["marques", "/marques", "Marques"],
   ["enseignes", "/enseignes", "Enseignes"],
+  ["carte", "/carte", "Carte des rappels locaux"],
 ] as const;
+const courant = (cle: string) => (rubrique === cle ? "page" : undefined);
+const accueil = Astro.url.pathname === "/";
+// Icônes de la barre du bas (mobile), même dessin que le logo.
+const ICONES: Record<string, string> = {
+  accueil: `<path d="M13.6 6.6H11.4L3.8 16l7.6 9.4H26a3.2 3.2 0 0 0 3.2-3.2V9.8A3.2 3.2 0 0 0 26 6.6H20.6"/><path d="M24.4 2.8 20.6 6.6l3.8 3.8"/><circle cx="11.6" cy="16" r="2.2" fill="currentColor" stroke="none"/>`,
+  rappels: `<path d="M12.5 8.5h14M12.5 16h14M12.5 23.5h9"/><circle cx="6" cy="8.5" r="2" fill="currentColor" stroke="none"/><circle cx="6" cy="16" r="2" fill="currentColor" stroke="none"/><circle cx="6" cy="23.5" r="2" fill="currentColor" stroke="none"/>`,
+  pres: `<path d="M16 28.5s9-8.2 9-15.3a9 9 0 0 0-18 0c0 7.1 9 15.3 9 15.3Z"/><circle cx="16" cy="13.2" r="3.2"/>`,
+  scanner: `<path d="M4 10.5V7a3 3 0 0 1 3-3h3.5M21.5 4H25a3 3 0 0 1 3 3v3.5M28 21.5V25a3 3 0 0 1-3 3h-3.5M10.5 28H7a3 3 0 0 1-3-3v-3.5"/><path d="M10 11v10M14.5 11v10M19 11v10M22.5 11v10"/>`,
+  "mes-produits": `<path d="M16 4.2l3.6 7.4 8.1 1.2-5.9 5.7 1.4 8.1-7.2-3.8-7.2 3.8 1.4-8.1-5.9-5.7 8.1-1.2Z"/>`,
+};
+const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${ICONES[cle]}</svg>`;
 ---
 <!doctype html>
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{titre === "Rappelle" ? "Rappelle — Les rappels produits, en clair" : `${titre} — Rappelle`}</title>
+    <title>{titreComplet}</title>
     <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex, follow" /> : <link rel="canonical" href={canonique} />}
+    {flux && <link rel="alternate" type="application/rss+xml" title={`${titre} (flux RSS)`} href={flux} />}
+    <meta property="og:site_name" content="Rappelle" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={titreComplet} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonique} />
+    <meta property="og:image" content={imagePartage} />
+    <meta name="twitter:card" content={image ? "summary" : "summary_large_image"} />
+    <meta name="theme-color" content="#0e4a57" />
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
     <div class="ecran">
       <header class="tete">
         <div class="wrap">
           <a class="logo" href="/">
-            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 7a11 11 0 0 1 0 18" /><path d="M6 12a5.5 5.5 0 0 1 0 8" /></svg>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.6 6.6H11.4L3.8 16l7.6 9.4H26a3.2 3.2 0 0 0 3.2-3.2V9.8A3.2 3.2 0 0 0 26 6.6H20.6" /><path d="M24.4 2.8 20.6 6.6l3.8 3.8" /></g><circle cx="11.6" cy="16" r="2.5" fill="currentColor" /></svg>
             <b>Rappelle</b><span class="sign">Les rappels produits, en clair.</span>
           </a>
           <nav class="prin" aria-label="Navigation principale">
-            {NAV.map(([cle, href, nom]) => <a href={href} aria-current={rubrique === cle ? "page" : undefined}>{nom}</a>)}
+            {NAV.map(([cle, href, nom]) => <a href={href} aria-current={courant(cle)}>{nom}</a>)}
+            <details class="explorer deroulant">
+              <summary class:list={{ actif: EXPLORER.some(([cle]) => cle === rubrique) }}>Explorer</summary>
+              <div class="deroule">
+                {EXPLORER.map(([cle, href, nom]) => <a href={href} aria-current={rubrique === cle ? "page" : undefined}>{nom}</a>)}
+              </div>
+            </details>
           </nav>
           <form role="search" action="/rappels">
             <label class="sr" for="q-tete">Rechercher un produit</label>
             <input id="q-tete" name="q" type="search" placeholder="Produit, marque, code-barres" value={recherche} />
             <button type="submit">Chercher</button>
           </form>
-          <details class="menu-mobile">
+          <details class="menu-mobile deroulant">
             <summary>Menu</summary>
-            <nav aria-label="Navigation principale">
+            <nav aria-label="Explorer">
               <form role="search" action="/rappels">
                 <label class="sr" for="q-menu">Rechercher un produit</label>
                 <input id="q-menu" name="q" type="search" placeholder="Produit, code-barres" value={recherche} />
                 <button type="submit">Chercher</button>
               </form>
-              {NAV.map(([cle, href, nom]) => <a href={href} aria-current={rubrique === cle ? "page" : undefined}>{nom}</a>)}
+              <p class="menu-titre">Explorer les rappels</p>
+              {EXPLORER.map(([cle, href, nom]) => <a href={href} aria-current={rubrique === cle ? "page" : undefined}>{nom}</a>)}
+              <a href="/a-propos" class="menu-second">À propos de Rappelle</a>
             </nav>
           </details>
         </div>
       </header>
       <main class="wrap">
+        <p class="alerte-mp" id="alerte-mp" hidden></p>
         <slot />
       </main>
     </div>
     <footer class="pied">
-      <div class="wrap">
-        <p>
-          Source : DGCCRF / RappelConso, données publiques sous Licence Ouverte 2.0{miseAJour && <>, dernière mise à jour le {dateLongue(miseAJour)} à {heure(miseAJour)}</>}.
-          Rappelle est un service indépendant, sans lien avec l'administration.
-        </p>
+      <div class="sante">
+        <div class="wrap">
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4h4l2 6.2-3 2a17 17 0 0 0 9.3 9.3l2-3 6.2 2v4a3 3 0 0 1-3 3A23 23 0 0 1 4.5 7a3 3 0 0 1 3-3Z" /></svg>
+          <p><b>Symptômes après avoir consommé ou utilisé un produit rappelé ?</b> Appelez votre médecin, ou le 15 en cas d'urgence. Pour une ingestion ou une intoxication&nbsp;: <a href="https://centres-antipoison.net" rel="external">centres antipoison</a>.</p>
+        </div>
+      </div>
+      <div class="wrap corps">
+        <div class="marque">
+          <a class="logo-pied" href="/">
+            <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.6 6.6H11.4L3.8 16l7.6 9.4H26a3.2 3.2 0 0 0 3.2-3.2V9.8A3.2 3.2 0 0 0 26 6.6H20.6" /><path d="M24.4 2.8 20.6 6.6l3.8 3.8" /></g><circle cx="11.6" cy="16" r="2.5" fill="currentColor" /></svg>
+            <b>Rappelle</b>
+          </a>
+          <p>Les rappels de produits en France, en clair&nbsp;: votre produit est-il concerné, que faire, quels risques.</p>
+          {miseAJour && <p class:list={["a-jour", { ancien: !recent }]}><i aria-hidden="true"></i>{recent ? "Données à jour" : "Dernière mise à jour"}&nbsp;: {dateLongue(miseAJour)}, {heure(miseAJour)}</p>}
+        </div>
+        <nav class="col" aria-labelledby="pied-explorer">
+          <h2 id="pied-explorer">Explorer</h2>
+          <ul>{EXPLORER.map(([, href, nom]) => <li><a href={href}>{nom}</a></li>)}</ul>
+        </nav>
+        <nav class="col" aria-labelledby="pied-outils">
+          <h2 id="pied-outils">Vos outils</h2>
+          <ul>
+            <li><a href="/scanner">Scanner un code-barres</a></li>
+            <li><a href="/pres-de-chez-moi">Près de chez moi</a></li>
+            <li><a href="/mes-produits">Mes produits</a></li>
+            <li><a class="rss" href="/flux.xml"><svg viewBox="0 0 32 32" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 15a11 11 0 0 1 11 11M6 6a20 20 0 0 1 20 20" /><circle cx="7" cy="25" r="2.6" fill="currentColor" stroke="none" /></svg>Flux RSS</a></li>
+          </ul>
+        </nav>
+        <nav class="col site" aria-labelledby="pied-site">
+          <h2 id="pied-site">Le site</h2>
+          <ul>
+            <li><a href="/a-propos">À propos</a></li>
+            <li><a href="/confidentialite">Confidentialité</a></li>
+            <li><a href="/mentions-legales">Mentions légales</a></li>
+            <li><a href="https://rappel.conso.gouv.fr" rel="external">RappelConso, le site officiel</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="source">
+        <div class="wrap">
+          <p>Source : RappelConso (DGCCRF), données publiques sous Licence Ouverte 2.0. Rappelle est un service indépendant, sans lien avec l'administration.</p>
+          <p>© {new Date().getFullYear()} Rappelle</p>
+        </div>
       </div>
     </footer>
+    <nav class="barre-bas" aria-label="Navigation principale (raccourcis)">
+      <a href="/" aria-current={accueil ? "page" : undefined}><Fragment set:html={icone("accueil")} />Accueil</a>
+      <a href="/rappels" aria-current={courant("rappels")}><Fragment set:html={icone("rappels")} />Rappels</a>
+      <a href="/scanner" class="bb-scan" aria-current={courant("scanner")}><span class="rond"><Fragment set:html={icone("scanner")} /></span>Scanner</a>
+      <a href="/pres-de-chez-moi" aria-current={courant("pres")}><Fragment set:html={icone("pres")} />Près de moi</a>
+      <a href="/mes-produits" aria-current={courant("mes-produits")}><Fragment set:html={icone("mes-produits")} />Mes produits</a>
+    </nav>
+    <script>
+      // Menus déroulants : un clic ailleurs ou la touche Échap les referme.
+      const deroulants = [...document.querySelectorAll<HTMLDetailsElement>("details.deroulant")];
+      document.addEventListener("click", (e) => {
+        for (const d of deroulants) if (d.open && !d.contains(e.target as Node)) d.open = false;
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        for (const d of deroulants) if (d.open) { d.open = false; d.querySelector("summary")?.focus(); }
+      });
+    </script>
+    <script>
+      // Alerte « Mes produits » : si la personne suit des produits sur cet appareil,
+      // on vérifie une fois par session s'ils font l'objet d'un rappel en cours.
+      import { lireMesProduits, verifierCodes } from "../lib/client/mes-produits.ts";
+      const zone = document.getElementById("alerte-mp");
+      const produits = lireMesProduits();
+      if (zone && produits.length > 0 && location.pathname !== "/mes-produits") {
+        let deja: string | null = null;
+        try {
+          deja = sessionStorage.getItem("rappelle.alerte-mp");
+        } catch {}
+        const afficher = (n: number) => {
+          if (n === 0) return;
+          zone.innerHTML = `<b>${n > 1 ? `${n} de vos produits font` : "Un de vos produits fait"} l'objet d'un rappel en cours.</b> <a href="/mes-produits">Voir lesquels</a>`;
+          zone.hidden = false;
+        };
+        if (deja !== null) afficher(Number(deja));
+        else
+          verifierCodes(produits.map((p) => p.code))
+            .then((rappels) => {
+              const n = new Set(rappels.filter((r) => r.statut === "en_cours").map((r) => r.code)).size;
+              try {
+                sessionStorage.setItem("rappelle.alerte-mp", String(n));
+              } catch {}
+              afficher(n);
+            })
+            .catch(() => {});
+      }
+    </script>
   </body>
 </html>
