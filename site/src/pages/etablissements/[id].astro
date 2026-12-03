@@ -1,0 +1,56 @@
+---
+// Un établissement agréé (abattoir, atelier de découpe, fromagerie, conserverie…)
+// et les rappels dont la marque de salubrité porte son numéro.
+import PageDetail from "../../components/PageDetail.astro";
+import TypesProduits from "../../components/TypesProduits.astro";
+import Base from "../../layouts/Base.astro";
+import { agrementDepuisUrl, dateLongue, nombre, nomEtablissement, numeroAgrement } from "../../lib/format.ts";
+import { etablissement } from "../../lib/requetes.ts";
+
+const agrement = agrementDepuisUrl(Astro.params.id ?? "");
+const e = agrement ? await etablissement(agrement) : null;
+if (!e) return new Response(null, { status: 404 });
+const numero = numeroAgrement(e.agrement);
+const nom = e.nom ? nomEtablissement(e.nom) : `Établissement ${numero}`;
+const lieu = [e.commune, e.departementNom ? `${e.departementNom} (${e.departement})` : e.departement].filter(Boolean).join(", ");
+---
+<Base titre={nom} description={`${nom}${lieu ? `, ${lieu}` : ""} : ${e.n} rappels de produits préparés ou conditionnés dans cet établissement (${numero}).`}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Établissement</p>
+      <h1>{nom}</h1>
+      <p class="sous num">{lieu && <>{lieu}. </>}Numéro d'agrément {numero}.</p>
+    </div>
+  </div>
+  <PageDetail filtre={{ etablissement: e.agrement }} params={{ etablissement: e.agrement }} listeDAbord>
+    <h2>En chiffres</h2>
+    <div class="chiffre"><b>{nombre(e.n)}</b><span>{e.n > 1 ? "rappels" : "rappel"} depuis {e.depuis}, dont {nombre(e.enCours)} encore en cours</span></div>
+    {e.dernier && <p class="dernier-r">Dernier rappel le {dateLongue(e.dernier)}.</p>}
+    <h3 class="petit-titre">Sur l'emballage</h3>
+    <div class="ovale-l">
+      <span class="ovale num" role="img" aria-label={`Marque de salubrité : ${numero}`}><span>FR</span><b>{numero.replace(/^FR | CE$/g, "")}</b><span>CE</span></span>
+      <p class="note">Cherchez cet ovale sur l'étiquette : s'il porte ce numéro, le produit vient de cet établissement.</p>
+    </div>
+    {e.produits.length > 0 && (
+      <>
+        <h3 class="petit-titre">Produits concernés</h3>
+        <TypesProduits produits={e.produits} />
+      </>
+    )}
+    {e.risques.length > 0 && (
+      <>
+        <h3 class="petit-titre">Pour quels risques</h3>
+        <TypesProduits produits={e.risques} risques />
+      </>
+    )}
+    <h3 class="petit-titre">D'où vient cette information</h3>
+    <p class="note">
+      Le numéro vient de la marque de salubrité, l'ovale imprimé sur l'emballage : il désigne l'établissement qui a préparé
+      ou conditionné le produit, pas forcément la marque.
+      {e.nom
+        ? <> Nom et adresse : <a href="https://www.data.gouv.fr/fr/datasets/resultats-des-controles-officiels-sanitaires-dispositif-dinformation-alimconfiance/" rel="external">Alim'confiance</a> (ministère de l'Agriculture).</>
+        : " Cet établissement ne figure pas dans la liste publique Alim'confiance : seule sa commune est connue."}
+    </p>
+    {e.adresse && <p class="note">{e.adresse}{e.codePostal && <>, {e.codePostal}</>} {e.commune}</p>}
+  </PageDetail>
+</Base>

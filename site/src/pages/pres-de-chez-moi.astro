@@ -1,0 +1,246 @@
+---
+// « Près de chez moi » : à partir d'une position (bouton « Me localiser ») ou
+// d'une commune / d'un code postal, on trouve les magasins proches des
+// enseignes suivies (BANCO, d'après OpenStreetMap) et les rappels en cours qui
+// les concernent. La position sert au calcul et n'est jamais enregistrée.
+import ListeRappels from "../components/ListeRappels.astro";
+import Base from "../layouts/Base.astro";
+import { nombre } from "../lib/format.ts";
+import {
+  chercherCommunes,
+  communeParCode,
+  communeProche,
+  magasinsProches,
+  rappelsPresDeChezMoi,
+  type CommuneTrouvee,
+  type MagasinProche,
+} from "../lib/requetes.ts";
+
+const u = Astro.url.searchParams;
+const q = (u.get("q") ?? "").trim().slice(0, 80);
+const lat = Number.parseFloat(u.get("lat") ?? "");
+const lon = Number.parseFloat(u.get("lon") ?? "");
+const parPosition = Number.isFinite(lat) && Number.isFinite(lon) && lat > -25 && lat < 52 && lon > -65 && lon < 60;
+
+let commune: CommuneTrouvee | null = null;
+let choix: CommuneTrouvee[] = [];
+if (u.get("commune")) commune = await communeParCode(u.get("commune")!);
+else if (parPosition) commune = await communeProche(lon, lat);
+else if (q) {
+  choix = await chercherCommunes(q);
+  if (choix.length === 1) commune = choix[0]!;
+}
+
+// Centre de recherche : la position exacte si donnée, sinon le centre de la commune.
+const centre = commune ? (parPosition ? { lon, lat } : { lon: commune.longitude, lat: commune.latitude }) : null;
+let rayon = 5;
+let magasins: MagasinProche[] = [];
+if (centre) {
+  magasins = await magasinsProches(centre.lon, centre.lat, rayon);
+  // À la campagne, on élargit jusqu'à trouver quelques magasins.
+  for (const r of [10, 20]) {
+    if (magasins.length >= 3) break;
+    rayon = r;
+    magasins = await magasinsProches(centre.lon, centre.lat, rayon);
+  }
+}
+
+// Une ligne par enseigne : nombre de magasins et distance du plus proche.
+const parEnseigne = new Map<string, { nom: string; n: number; plusProche: MagasinProche }>();
+for (const m of magasins) {
+  const e = parEnseigne.get(m.enseigneSlug);
+  if (e) e.n++;
+  else parEnseigne.set(m.enseigneSlug, { nom: m.enseigneNom, n: 1, plusProche: m });
+}
+const enseignes = [...parEnseigne.keys()];
+const resultat = commune ? await rappelsPresDeChezMoi(enseignes, commune.departement, u.get("e") ?? undefined) : null;
+// Adresse de la page avec une autre enseigne choisie (null = toutes), position conservée.
+const avecEnseigne = (slug: string | null) => {
+  const p = new URLSearchParams(u);
+  if (commune && !p.get("commune") && !parPosition) {
+    p.delete("q");
+    p.set("commune", commune.code);
+  }
+  if (slug) p.set("e", slug);
+  else p.delete("e");
+  return `/pres-de-chez-moi?${p}#t-rm`;
+};
+const nomChoisie = resultat?.choisie ? parEnseigne.get(resultat.choisie)?.nom : null;
+// Enseignes triées par nombre de rappels, la plus concernée d'abord.
+const enseignesTriees = [...parEnseigne].sort((a, b) => (resultat?.parEnseigne.get(b[0]) ?? 0) - (resultat?.parEnseigne.get(a[0]) ?? 0));
+const km = (d: number) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toLocaleString("fr-FR")} km`);
+const titre = commune ? `Rappels autour de ${commune.nom}` : "Près de chez moi";
+---
+<Base titre={titre} rubrique="pres" noindex={!!commune || !!q} description="Les rappels de produits en cours qui concernent les magasins autour de chez vous.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Près de chez moi</p>
+      <h1>{commune ? <>Autour de {commune.nom} <span class="dep-t">({commune.departement})</span></> : "Près de chez moi"}</h1>
+      <p class="sous">Les rappels en cours qui concernent les magasins autour de vous : ceux vendus partout en France chez ces enseignes, et ceux limités à votre département.</p>
+    </div>
+  </div>
+
+  <section class="rubrique ou-suis-je" aria-label="Votre position">
+    <button type="button" class="btn-loc" id="localiser">Me localiser</button>
+    <form method="get" class="cherche-commune" role="search">
+      <label for="q-commune">ou votre commune ou code postal</label>
+      <div>
+        <input id="q-commune" name="q" value={commune ? commune.nom : q} autocomplete="address-level2" placeholder="Talence, 33400…" />
+        <button type="submit">Voir</button>
+      </div>
+    </form>
+    <p class="compte" id="etat-loc" aria-live="polite">Votre position sert seulement au calcul : elle n'est pas enregistrée.</p>
+  </section>
+
+  {!commune && q && choix.length === 0 && <p class="rubrique">Aucune commune ne correspond à « {q} ». Vérifiez l'orthographe ou essayez le code postal.</p>}
+  {!commune && choix.length > 1 && (
+    <section class="rubrique" aria-labelledby="t-choix">
+      <h2 id="t-choix">Quelle commune ?</h2>
+      <ul class="choix-communes">
+        {choix.map((c) => <li><a href={`/pres-de-chez-moi?commune=${c.code}`}>{c.nom} ({c.departement}){c.codesPostaux.length > 0 && <span> {c.codesPostaux.slice(0, 3).join(", ")}</span>}</a></li>)}
+      </ul>
+    </section>
+  )}
+
+  {commune && resultat && (
+    <>
+      <script type="application/json" id="enseignes-proches" set:html={JSON.stringify({ commune: commune.nom, departement: commune.departement, slugs: enseignes }).replaceAll("<", "\\u003c")} />
+      <p class="resume-pres num" role="status">
+        {parEnseigne.size > 0
+          ? <><b>{nombre(parEnseigne.size)} {parEnseigne.size > 1 ? "enseignes" : "enseigne"}</b> à moins de {rayon} km. <b>{nombre(resultat.totalMagasins)} {resultat.totalMagasins > 1 ? "rappels en cours" : "rappel en cours"}</b> {nomChoisie ? `chez ${nomChoisie}` : "dans ces magasins"}, dont <b>{nombre(resultat.totalMagasinsLocaux)}</b> {resultat.totalMagasinsLocaux > 1 ? "limités" : "limité"} à votre département ou votre région.</>
+          : <>Aucun magasin des enseignes suivies n'est connu à moins de {rayon} km.</>}
+      </p>
+      <div class="deux large">
+        <section class="rubrique magasins-pres" aria-labelledby="t-mag">
+          <details class="repli" open id="repli-mag">
+            <summary><span id="t-mag">Magasins à moins de {rayon} km</span></summary>
+            <script is:inline>
+              if (!matchMedia("(min-width: 1100px)").matches) document.getElementById("repli-mag").open = false;
+            </script>
+            {parEnseigne.size > 0
+              ? (
+                <ul class="enseignes-proches num">
+                  {enseignesTriees.map(([slug, e]) => (
+                    <li>
+                      <a href={`/enseignes/${slug}?dep=${commune!.departement}`}>{e.nom}</a>
+                      <span>{e.n > 1 ? `${e.n} magasins, le plus proche à ${km(e.plusProche.distance)}` : `à ${km(e.plusProche.distance)}`}{e.plusProche.commune && e.plusProche.commune !== commune!.nom ? ` (${e.plusProche.commune})` : ""}</span>
+                    </li>
+                  ))}
+                </ul>
+              )
+              : <p class="compte">Aucun magasin des enseignes suivies n'est connu à moins de {rayon} km.</p>}
+            <p class="note">
+              Magasins : © les contributeurs d'<a href="https://www.openstreetmap.org/copyright" rel="external">OpenStreetMap</a> (BANCO, ODbL).
+              La liste peut être incomplète : seules les enseignes citées dans les rappels sont suivies.
+            </p>
+          </details>
+        </section>
+        <div>
+          <section class="rubrique lignes" aria-labelledby="t-rm">
+            <div class="entete">
+              <h2 id="t-rm">{nomChoisie ? `Rappels en cours chez ${nomChoisie}` : "Rappels en cours dans ces magasins"}</h2>
+              <span class="compte num">{nombre(resultat.totalMagasins)}</span>
+            </div>
+            {parEnseigne.size > 1 && (
+              <nav class="choix-enseigne num" aria-label="Choisir votre magasin">
+                <a href={avecEnseigne(null)} aria-current={!resultat.choisie ? "page" : undefined}>Toutes</a>
+                {enseignesTriees.map(([slug, e]) => (
+                  <a href={avecEnseigne(slug)} aria-current={resultat.choisie === slug ? "page" : undefined}>{e.nom}&nbsp;<span>{nombre(resultat.parEnseigne.get(slug) ?? 0)}</span></a>
+                ))}
+              </nav>
+            )}
+            {resultat.magasins.length > 0
+              ? <ListeRappels rappels={resultat.magasins} max={20} />
+              : <p class="compte">Aucun rappel en cours ne cite {nomChoisie ? "cette enseigne" : "ces enseignes"} pour votre département.</p>}
+            {resultat.totalMagasins > 20 && (
+              <a class="plus-lien" href={resultat.choisie ? `/rappels?${new URLSearchParams({ enseigne: resultat.choisie, dep: commune.departement })}` : `/rappels?dep=${commune.departement}`}>
+                Voir les {nombre(resultat.totalMagasins)} rappels
+              </a>
+            )}
+            <p class="note">Les rappels limités à votre département ou votre région d'abord, puis ceux vendus partout en France.</p>
+          </section>
+          <section class="rubrique lignes" aria-labelledby="t-rl" style="margin-top:14px">
+            <div class="entete">
+              <h2 id="t-rl">Autres rappels locaux dans votre département</h2>
+              <span class="compte num">{nombre(resultat.totalLocaux)}</span>
+            </div>
+            {resultat.locaux.length > 0
+              ? <ListeRappels rappels={resultat.locaux} max={10} />
+              : <p class="compte">Aucun autre rappel en cours limité à ce département.</p>}
+            {resultat.totalLocaux > 10 && <a class="plus-lien" href={`/rappels?${new URLSearchParams({ dep: commune.departement, local: "1" })}`}>Voir les {nombre(resultat.totalLocaux)} rappels locaux</a>}
+            <p class="note">
+              Magasin non précisé par la fiche, ou autre enseigne. De nombreux rappels vendus partout en France ne citent
+              aucune enseigne : <a href={`/rappels?dep=${commune.departement}`}>voir tous les rappels pour ce département</a>.
+            </p>
+          </section>
+        </div>
+      </div>
+    </>
+  )}
+</Base>
+
+<script>
+  // Les enseignes trouvées ici alimentent « Vos enseignes » (page Enseignes),
+  // sur cet appareil seulement.
+  const proches = document.getElementById("enseignes-proches")?.textContent;
+  if (proches) {
+    try {
+      localStorage.setItem("rappelle.enseignesProches", proches);
+    } catch {
+      /* stockage indisponible */
+    }
+  }
+  const bouton = document.getElementById("localiser") as HTMLButtonElement;
+  const etat = document.getElementById("etat-loc")!;
+  bouton.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      etat.textContent = "Ce navigateur ne sait pas donner votre position : tapez votre commune.";
+      return;
+    }
+    etat.textContent = "Recherche de votre position…";
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        // Arrondie à environ 100 m : assez pour trouver les magasins, sans plus de précision.
+        const lat = p.coords.latitude.toFixed(3);
+        const lon = p.coords.longitude.toFixed(3);
+        location.href = `/pres-de-chez-moi?lat=${lat}&lon=${lon}`;
+      },
+      () => {
+        etat.textContent = "Position indisponible (autorisation refusée ?). Tapez votre commune ou votre code postal.";
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
+    );
+  });
+</script>
+
+<style is:global>
+  .dep-t { color: var(--second); font-weight: 500; }
+  .ou-suis-je { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: end; margin-bottom: 14px; }
+  .ou-suis-je .compte { flex-basis: 100%; margin: 0; }
+  .btn-loc { background: var(--main); color: #fff; border: 0; border-radius: 10px; font-size: 16px; font-weight: 700; padding: 12px 18px; cursor: pointer; }
+  .btn-loc:hover { background: var(--main-2); }
+  .cherche-commune { display: grid; gap: 4px; flex: 1 1 280px; max-width: 480px; }
+  .cherche-commune label { font-size: 14px; color: var(--second); }
+  .cherche-commune div { display: flex; gap: 8px; }
+  .cherche-commune input { flex: 1; min-height: 44px; border: 2px solid var(--encre); border-radius: 10px; padding: 0 12px; font-size: 16px; }
+  .cherche-commune button { min-height: 44px; border: 0; border-radius: 10px; background: var(--encre); color: #fff; font-weight: 700; padding: 0 16px; cursor: pointer; }
+  .choix-communes { list-style: none; margin: 0; padding: 0; columns: 2 220px; }
+  .choix-communes span { color: var(--second); font-size: 13px; }
+  .resume-pres { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--tint); border: 1px solid var(--tint-filet); color: var(--encre); }
+  .resume-pres b { color: var(--main); }
+  .magasins-pres .repli > summary { font-size: 17px; }
+  @media (min-width: 1100px) {
+    .magasins-pres .repli > summary { display: flex; pointer-events: none; }
+    .magasins-pres .repli > summary::after { content: none; }
+  }
+  .choix-enseigne { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .choix-enseigne a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--filet); background: var(--papier); color: var(--encre); text-decoration: none; font-size: 14px; }
+  .choix-enseigne a span { color: var(--second); }
+  .choix-enseigne a[aria-current="page"] { background: var(--main); border-color: var(--main); color: #fff; font-weight: 700; }
+  .choix-enseigne a[aria-current="page"] span { color: var(--sur-main); }
+  .enseignes-proches { list-style: none; margin: 0 0 8px; padding: 0; }
+  .enseignes-proches li { display: grid; gap: 1px; padding: 6px 0; border-top: 1px solid var(--filet); }
+  .enseignes-proches li:first-child { border-top: 0; }
+  .enseignes-proches a { font-weight: 700; color: var(--encre); }
+  .enseignes-proches span { font-size: 13px; color: var(--second); }
+</style>

@@ -1,0 +1,262 @@
+---
+// Carte des départements : un moyen de choisir son département et de voir les
+// rappels limités à certains magasins ou régions. Ce n'est pas un classement :
+// le nombre de rappels locaux reflète surtout où sont les fabricants et les
+// magasins cités, pas un risque plus grand.
+import "maplibre-gl/dist/maplibre-gl.css";
+import Base from "../layouts/Base.astro";
+import { dateCourte, libelleProduit, nombre, titreCourt, urlFiche } from "../lib/format.ts";
+import { carteDepartements } from "../lib/requetes.ts";
+
+const { departements: bruts, nationaux } = await carteDepartements();
+// Libellés lisibles et adresses des fiches, préparés ici pour le script de la carte.
+const departements = bruts.map((d) => ({
+  ...d,
+  derniers: d.derniers.map((r) => ({ titre: titreCourt(libelleProduit(r.libelle)), href: urlFiche(r.numero), le: dateCourte(r.publie) })),
+}));
+// Deux mesures : le nombre brut, et le nombre pour 100 000 habitants (population
+// légale Insee), plus juste pour comparer un petit département à un grand.
+const pourHabitants = (n: number, population: number) => (population > 0 ? Math.round(((n * 100_000) / population) * 10) / 10 : 0);
+const valeurs = {
+  habitants: departements.map((d) => pourHabitants(d.locaux + d.regionaux, d.population)),
+  nombre: departements.map((d) => d.locaux + d.regionaux),
+};
+// Quatre classes par quartiles : les teintes restent lisibles quelle que soit l'année.
+const quartiles = (v: number[]) => {
+  const tri = [...v].sort((a, b) => a - b);
+  return [0.25, 0.5, 0.75].map((q) => tri[Math.min(tri.length - 1, Math.floor(q * tri.length))] ?? 0);
+};
+const seuils = { habitants: quartiles(valeurs.habitants), nombre: quartiles(valeurs.nombre) };
+const donnees = { departements, seuils, nationaux };
+const f1 = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+---
+<Base titre="Carte des rappels" rubrique="carte" description="Carte des départements : les rappels de produits en cours limités à certains magasins ou à une région, département par département.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Carte</p>
+      <h1>Carte des rappels locaux</h1>
+      <p class="sous">
+        Les rappels en cours limités à certains magasins, départements ou régions. Les {nombre(nationaux)} rappels vendus partout
+        en France concernent tout le monde : ils ne sont pas sur la carte.
+      </p>
+    </div>
+    <form action="/rappels" method="get" class="choix-dep">
+        <label for="dep-carte">Votre département</label>
+        <select id="dep-carte" name="dep">
+          <option value="">Choisir…</option>
+          {departements.map((d) => <option value={d.code}>{d.nom} ({d.code})</option>)}
+        </select>
+        <input type="hidden" name="local" value="1" />
+        <input type="hidden" name="periode" value="tout" />
+        <noscript><button type="submit">Voir les rappels</button></noscript>
+      </form>
+  </div>
+  <div class="carte-grille">
+    <section class="rubrique carte-cadre" aria-label="Carte des départements">
+      <div id="carte" class="carte" role="img" aria-label="Carte des départements de France, outre-mer en encarts à gauche. Utilisez la liste à côté pour choisir sans la carte."></div>
+      <div class="legende-carte num">
+        <fieldset class="mesure">
+          <legend class="sr">Mesure affichée</legend>
+          <label><input type="radio" name="mesure" value="habitants" checked /> Pour 100 000 habitants</label>
+          <label><input type="radio" name="mesure" value="nombre" /> En nombre</label>
+        </fieldset>
+        <span class="echelle" id="echelle" aria-hidden="true">
+          <span><i class="c0"></i>moins de {f1(seuils.habitants[0]!)}</span><span><i class="c1"></i>{f1(seuils.habitants[0]!)} à {f1(seuils.habitants[1]!)}</span><span><i class="c2"></i>{f1(seuils.habitants[1]!)} à {f1(seuils.habitants[2]!)}</span><span><i class="c3"></i>{f1(seuils.habitants[2]!)} et plus</span>
+        </span>
+      </div>
+      <p class="note">Rappels en cours limités au département ou à sa région. Population : Insee, populations légales.</p>
+    </section>
+    <aside class="rubrique panneau">
+      <div id="detail" aria-live="polite">
+        <p class="compte">Touchez un département sur la carte, ou choisissez-le dans la liste.</p>
+      </div>
+      <p class="compte"><a href="/pres-de-chez-moi">Près de chez moi</a> : les rappels des magasins autour de vous, y compris ceux vendus partout en France.</p>
+      <p class="note">
+        La teinte montre où des rappels ont été limités à certains magasins. Elle dépend surtout du nombre de fabricants et de
+        magasins cités dans le département : elle ne dit pas qu'on y risque davantage.
+      </p>
+    </aside>
+  </div>
+  <script type="application/json" id="donnees-carte" set:html={JSON.stringify(donnees).replaceAll("<", "\\u003c")} />
+</Base>
+
+<script>
+  import maplibregl from "maplibre-gl";
+
+  interface Dep { code: string; nom: string; locaux: number; regionaux: number; population: number; derniers: { titre: string; href: string; le: string }[] }
+  type Mesure = "habitants" | "nombre";
+  const { departements, seuils, nationaux } = JSON.parse(document.getElementById("donnees-carte")!.textContent!) as {
+    departements: Dep[];
+    seuils: Record<Mesure, number[]>;
+    nationaux: number;
+  };
+  const parCode = new Map(departements.map((d) => [d.code, d]));
+  const css = getComputedStyle(document.documentElement);
+  const couleur = (nom: string) => css.getPropertyValue(nom).trim();
+  const fmt = (n: number) => n.toLocaleString("fr-FR");
+  const echapper = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  const select = document.getElementById("dep-carte") as HTMLSelectElement;
+  const detail = document.getElementById("detail")!;
+
+  // Couleur de chaque département selon sa classe (expression « match » sur le code).
+  const CLASSES = ["#e2eff1", "#a8cfd5", "#4d8f9b", "#0e4a57"];
+  const f1 = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  const valeur = (d: Dep, m: Mesure) =>
+    m === "nombre" ? d.locaux + d.regionaux : d.population > 0 ? Math.round((((d.locaux + d.regionaux) * 100_000) / d.population) * 10) / 10 : 0;
+  function teinte(m: Mesure): unknown[] {
+    const s = seuils[m];
+    const classe = (n: number) => (n >= s[2]! ? 3 : n >= s[1]! ? 2 : n >= s[0]! ? 1 : 0);
+    const expr: unknown[] = ["match", ["get", "code"]];
+    for (const d of departements) expr.push(d.code, CLASSES[classe(valeur(d, m))]);
+    expr.push(CLASSES[0]);
+    return expr;
+  }
+  let mesure: Mesure = "habitants";
+  const echelle = document.getElementById("echelle")!;
+  function legende(m: Mesure) {
+    const [a, b, c] = seuils[m].map(f1);
+    echelle.innerHTML = `<span><i class="c0"></i>moins de ${a}</span><span><i class="c1"></i>${a} à ${b}</span><span><i class="c2"></i>${b} à ${c}</span><span><i class="c3"></i>${c} et plus</span>`;
+  }
+
+  const lien = (code: string, local: boolean) =>
+    `/rappels?${new URLSearchParams({ dep: code, periode: "tout", ...(local ? { local: "1" } : {}) })}`;
+
+  function afficher(code: string) {
+    const d = parCode.get(code);
+    if (!d) return;
+    const total = d.locaux + d.regionaux;
+    detail.innerHTML = `
+      <h2>${d.nom} <span class="code">(${d.code})</span></h2>
+      <p class="chiffre-dep"><b>${fmt(total)}</b> ${total > 1 ? "rappels en cours limités" : "rappel en cours limité"} à ce département ou à sa région</p>
+      <p class="compte">Soit ${f1(valeur(d, "habitants"))} pour 100 000 habitants (${fmt(d.population)} habitants).</p>
+      <ul class="detail-l">
+        <li>${fmt(d.locaux)} dans quelques magasins ou départements</li>
+        <li>${fmt(d.regionaux)} dans toute la région</li>
+      </ul>
+      ${d.derniers.length > 0 ? `<h3 class="petit-titre">Les plus récents</h3><ul class="derniers-dep">${d.derniers.map((r) => `<li><a href="${r.href}">${echapper(r.titre)}</a> <span>${r.le}</span></li>`).join("")}</ul>` : ""}
+      <p><a class="btn-carte" href="${lien(d.code, true)}">Voir les ${fmt(total)} rappels</a></p>
+      <p class="compte">Plus ${fmt(nationaux)} rappels vendus partout en France. <a href="${lien(d.code, false)}">Tout voir pour ${d.nom}</a></p>`;
+  }
+
+  // France métropolitaine, Corse et encarts d'outre-mer.
+  const CADRE: [[number, number], [number, number]] = [[-7.6, 41.3], [9.7, 51.2]];
+  const carte = new maplibregl.Map({
+    container: "carte",
+    style: {
+      version: 8,
+      sources: { dep: { type: "geojson", data: "/carte/departements.geojson" } },
+      layers: [
+        { id: "fond", type: "background", paint: { "background-color": couleur("--papier") || "#fff" } },
+        { id: "dep", type: "fill", source: "dep", paint: { "fill-color": teinte(mesure) as never } },
+        {
+          id: "survol",
+          type: "fill",
+          source: "dep",
+          paint: { "fill-color": couleur("--ambre") || "#f2b232", "fill-opacity": ["case", ["boolean", ["feature-state", "actif"], false], 0.55, 0] },
+        },
+        { id: "bord", type: "line", source: "dep", paint: { "line-color": "#ffffff", "line-width": 0.8 } },
+      ],
+    },
+    bounds: CADRE,
+    fitBoundsOptions: { padding: 8 },
+    maxBounds: [[-12, 38], [14, 54]],
+    dragRotate: false,
+    pitchWithRotate: false,
+    touchPitch: false,
+    cooperativeGestures: true,
+    attributionControl: { compact: true, customAttribution: "Contours : IGN, Etalab" },
+    locale: {
+      "CooperativeGesturesHandler.WindowsHelpText": "Ctrl + molette pour zoomer",
+      "CooperativeGesturesHandler.MacHelpText": "⌘ + molette pour zoomer",
+      "CooperativeGesturesHandler.MobileHelpText": "Deux doigts pour déplacer la carte",
+      "NavigationControl.ZoomIn": "Zoomer",
+      "NavigationControl.ZoomOut": "Dézoomer",
+    },
+  });
+  carte.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  carte.touchZoomRotate.disableRotation();
+  // Le cadrage initial peut précéder la mise en page : on recadre au chargement
+  // et quand la taille du cadre change (rotation du téléphone).
+  const recadrer = () => carte.fitBounds(CADRE, { padding: 8, animate: false });
+  carte.on("load", recadrer);
+  new ResizeObserver(() => {
+    carte.resize();
+    recadrer();
+  }).observe(document.getElementById("carte")!);
+
+  let actif: number | string | undefined;
+  function activer(id: number | string | undefined) {
+    if (actif !== undefined) carte.setFeatureState({ source: "dep", id: actif }, { actif: false });
+    actif = id;
+    if (id !== undefined) carte.setFeatureState({ source: "dep", id }, { actif: true });
+  }
+
+  carte.on("mousemove", "dep", (e) => {
+    const f = e.features?.[0];
+    if (!f) return;
+    carte.getCanvas().style.cursor = "pointer";
+    if (f.id !== actif) {
+      activer(f.id);
+      afficher(f.properties.code as string);
+    }
+  });
+  carte.on("mouseleave", "dep", () => {
+    carte.getCanvas().style.cursor = "";
+  });
+  carte.on("click", "dep", (e) => {
+    const f = e.features?.[0];
+    if (!f) return;
+    activer(f.id);
+    afficher(f.properties.code as string);
+    select.value = f.properties.code as string;
+  });
+
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="mesure"]')) {
+    r.addEventListener("change", () => {
+      mesure = r.value as Mesure;
+      carte.setPaintProperty("dep", "fill-color", teinte(mesure) as never);
+      legende(mesure);
+    });
+  }
+
+  // La liste reste le moyen principal (clavier, lecteur d'écran) : elle met la carte à jour.
+  select.addEventListener("change", () => {
+    if (!select.value) return;
+    afficher(select.value);
+    // Sur téléphone, le détail est sous la carte : on l'amène à l'écran.
+    if (!matchMedia("(min-width: 1000px)").matches) detail.scrollIntoView({ behavior: "smooth", block: "start" });
+    const f = carte.querySourceFeatures("dep").find((x) => x.properties.code === select.value);
+    activer(f?.id);
+  });
+</script>
+
+<style is:global>
+  .carte-grille { display: grid; gap: 14px; }
+  @media (min-width: 1000px) { .carte-grille { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+  .carte-cadre { padding: 8px; }
+  .carte { width: 100%; aspect-ratio: 1.12; max-height: 640px; min-height: 300px; border-radius: 8px; overflow: hidden; }
+  .legende-carte { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; padding: 8px 6px 2px; font-size: 13px; color: var(--second); }
+  .legende-carte .echelle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .legende-carte .echelle > span { white-space: nowrap; }
+  .mesure { border: 0; margin: 0; padding: 0; display: flex; gap: 4px 14px; flex-wrap: wrap; color: var(--encre); font-size: 13.5px; }
+  .mesure label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .legende-carte i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .legende-carte .c0 { background: #e2eff1; border: 1px solid var(--filet); } .legende-carte .c1 { background: #a8cfd5; }
+  .legende-carte .c2 { background: #4d8f9b; } .legende-carte .c3 { background: #0e4a57; }
+  .choix-dep { display: grid; gap: 6px; min-width: min(100%, 320px); }
+  .choix-dep label { font-weight: 700; color: var(--encre); }
+  .choix-dep select { min-height: 42px; border: 2px solid var(--encre); border-radius: 10px; padding: 0 10px; font-size: 15px; background: var(--papier); }
+  #detail h2 { margin: 0 0 4px; }
+  #detail .code { color: var(--second); font-weight: 500; }
+  .chiffre-dep { margin: 0 0 6px; }
+  .chiffre-dep b { font-size: 28px; color: var(--encre); margin-right: 4px; }
+  .derniers-dep { list-style: none; margin: 0 0 10px; padding: 0; font-size: 14px; }
+  .derniers-dep li { padding: 4px 0; border-top: 1px solid var(--filet); }
+  .derniers-dep li:first-child { border-top: 0; }
+  .derniers-dep span { color: var(--second); font-size: 13px; white-space: nowrap; }
+  #detail { scroll-margin-top: 12px; }
+  .detail-l { margin: 0 0 10px; padding-left: 18px; font-size: 14px; }
+  .btn-carte { display: inline-block; background: var(--main); color: #fff; text-decoration: none; font-weight: 700; padding: 9px 14px; border-radius: 10px; }
+  .btn-carte:hover { background: var(--main-2); }
+  .maplibregl-ctrl-attrib { font-size: 11px; }
+</style>
