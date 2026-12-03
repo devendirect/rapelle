@@ -1,4 +1,4 @@
-import { parserDateFrancaise } from "./french-date";
+import { parserDateFrancaise } from "./french-date.ts";
 
 // Piège n°2 : le statut ne se déduit pas fiablement du champ prévu pour ça.
 // Sur le fichier réel, seules 4 fiches/18 276 nécessitent le repli texte

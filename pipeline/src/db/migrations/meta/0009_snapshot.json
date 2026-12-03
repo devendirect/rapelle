@@ -1,0 +1,1842 @@
+{
+  "id": "3e52348f-230b-48bc-be88-18a76c0b45e4",
+  "prevId": "b63ae5a8-f946-476f-817b-7b29f95f549b",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.categorie": {
+      "name": "categorie",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "categorie_slug_unique": {
+          "name": "categorie_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sous_categorie": {
+      "name": "sous_categorie",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "categorie_id": {
+          "name": "categorie_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sous_categorie_categorie_id_categorie_id_fk": {
+          "name": "sous_categorie_categorie_id_categorie_id_fk",
+          "tableFrom": "sous_categorie",
+          "tableTo": "categorie",
+          "columnsFrom": [
+            "categorie_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sous_categorie_slug_unique": {
+          "name": "sous_categorie_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.marque": {
+      "name": "marque",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nb_fiches": {
+          "name": "nb_fiches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "enseigne_id": {
+          "name": "enseigne_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "marque_enseigne_id_enseigne_id_fk": {
+          "name": "marque_enseigne_id_enseigne_id_fk",
+          "tableFrom": "marque",
+          "tableTo": "enseigne",
+          "columnsFrom": [
+            "enseigne_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "marque_slug_unique": {
+          "name": "marque_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.marque_alias": {
+      "name": "marque_alias",
+      "schema": "",
+      "columns": {
+        "valeur_brute": {
+          "name": "valeur_brute",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "marque_id": {
+          "name": "marque_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "marque_alias_marque_id_marque_id_fk": {
+          "name": "marque_alias_marque_id_marque_id_fk",
+          "tableFrom": "marque_alias",
+          "tableTo": "marque",
+          "columnsFrom": [
+            "marque_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fiche": {
+      "name": "fiche",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "numero_fiche": {
+          "name": "numero_fiche",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rappel_guid": {
+          "name": "rappel_guid",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contenu_hash": {
+          "name": "contenu_hash",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "statut": {
+          "name": "statut",
+          "type": "fiche_statut",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'inconnu'"
+        },
+        "date_publication": {
+          "name": "date_publication",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date_fin_procedure": {
+          "name": "date_fin_procedure",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_fin_procedure_resolue_de": {
+          "name": "date_fin_procedure_resolue_de",
+          "type": "resolution_date_fin",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'absente'"
+        },
+        "nature_juridique_rappel": {
+          "name": "nature_juridique_rappel",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "categorie_id": {
+          "name": "categorie_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sous_categorie_id": {
+          "name": "sous_categorie_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "marque_id": {
+          "name": "marque_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "marque_texte": {
+          "name": "marque_texte",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "distributeurs_texte": {
+          "name": "distributeurs_texte",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "varchar(1024)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "modeles_ou_references": {
+          "name": "modeles_ou_references",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plages_vin": {
+          "name": "plages_vin",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "motif_rappel": {
+          "name": "motif_rappel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conditionnements": {
+          "name": "conditionnements",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_debut_commercialisation": {
+          "name": "date_debut_commercialisation",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_fin_commercialisation": {
+          "name": "date_fin_commercialisation",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "temperature_conservation": {
+          "name": "temperature_conservation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "marque_salubrite": {
+          "name": "marque_salubrite",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "informations_complementaires": {
+          "name": "informations_complementaires",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zone_geographique_texte": {
+          "name": "zone_geographique_texte",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vente_france_entiere": {
+          "name": "vente_france_entiere",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "zone_resolution": {
+          "name": "zone_resolution",
+          "type": "zone_resolution",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'absente'"
+        },
+        "regions_vente": {
+          "name": "regions_vente",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preconisations_sanitaires": {
+          "name": "preconisations_sanitaires",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description_complementaire_risque": {
+          "name": "description_complementaire_risque",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conduites_a_tenir_par_le_consommateur": {
+          "name": "conduites_a_tenir_par_le_consommateur",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "numero_contact": {
+          "name": "numero_contact",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "modalites_de_compensation": {
+          "name": "modalites_de_compensation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "informations_complementaires_publiques": {
+          "name": "informations_complementaires_publiques",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "liens_images": {
+          "name": "liens_images",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lien_liste_produits": {
+          "name": "lien_liste_produits",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lien_liste_distributeurs": {
+          "name": "lien_liste_distributeurs",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "distributeurs_liste_jointe": {
+          "name": "distributeurs_liste_jointe",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "lien_affichette_pdf": {
+          "name": "lien_affichette_pdf",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lien_fiche_rappel": {
+          "name": "lien_fiche_rappel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "presente_dans_source": {
+          "name": "presente_dans_source",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "derniere_observation": {
+          "name": "derniere_observation",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "empreinte_derivation": {
+          "name": "empreinte_derivation",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "fiche_statut_idx": {
+          "name": "fiche_statut_idx",
+          "columns": [
+            {
+              "expression": "statut",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fiche_marque_id_idx": {
+          "name": "fiche_marque_id_idx",
+          "columns": [
+            {
+              "expression": "marque_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fiche_sous_categorie_id_idx": {
+          "name": "fiche_sous_categorie_id_idx",
+          "columns": [
+            {
+              "expression": "sous_categorie_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fiche_date_publication_idx": {
+          "name": "fiche_date_publication_idx",
+          "columns": [
+            {
+              "expression": "date_publication",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fiche_presente_dans_source_idx": {
+          "name": "fiche_presente_dans_source_idx",
+          "columns": [
+            {
+              "expression": "presente_dans_source",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fiche_vente_france_entiere_idx": {
+          "name": "fiche_vente_france_entiere_idx",
+          "columns": [
+            {
+              "expression": "vente_france_entiere",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "fiche_categorie_id_categorie_id_fk": {
+          "name": "fiche_categorie_id_categorie_id_fk",
+          "tableFrom": "fiche",
+          "tableTo": "categorie",
+          "columnsFrom": [
+            "categorie_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fiche_sous_categorie_id_sous_categorie_id_fk": {
+          "name": "fiche_sous_categorie_id_sous_categorie_id_fk",
+          "tableFrom": "fiche",
+          "tableTo": "sous_categorie",
+          "columnsFrom": [
+            "sous_categorie_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fiche_marque_id_marque_id_fk": {
+          "name": "fiche_marque_id_marque_id_fk",
+          "tableFrom": "fiche",
+          "tableTo": "marque",
+          "columnsFrom": [
+            "marque_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "fiche_numero_fiche_unique": {
+          "name": "fiche_numero_fiche_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "numero_fiche"
+          ]
+        },
+        "fiche_source_id_unique": {
+          "name": "fiche_source_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "source_id"
+          ]
+        },
+        "fiche_rappel_guid_unique": {
+          "name": "fiche_rappel_guid_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "rappel_guid"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.produit_rappele": {
+      "name": "produit_rappele",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "fiche_id": {
+          "name": "fiche_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gtin_14": {
+          "name": "gtin_14",
+          "type": "char(14)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gtin_brut": {
+          "name": "gtin_brut",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gtin_valide": {
+          "name": "gtin_valide",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lot": {
+          "name": "lot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type_lot": {
+          "name": "type_lot",
+          "type": "type_lot",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'absent'"
+        },
+        "lot_motifs": {
+          "name": "lot_motifs",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "periode_debut": {
+          "name": "periode_debut",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "periode_fin": {
+          "name": "periode_fin",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gtin_magasin": {
+          "name": "gtin_magasin",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "date_limite": {
+          "name": "date_limite",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date_limite_fin": {
+          "name": "date_limite_fin",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type_date": {
+          "name": "type_date",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "produit_rappele_gtin_14_idx": {
+          "name": "produit_rappele_gtin_14_idx",
+          "columns": [
+            {
+              "expression": "gtin_14",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "produit_rappele_fiche_id_idx": {
+          "name": "produit_rappele_fiche_id_idx",
+          "columns": [
+            {
+              "expression": "fiche_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "produit_rappele_fiche_id_fiche_id_fk": {
+          "name": "produit_rappele_fiche_id_fiche_id_fk",
+          "tableFrom": "produit_rappele",
+          "tableTo": "fiche",
+          "columnsFrom": [
+            "fiche_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.enseigne": {
+      "name": "enseigne",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "enseigne_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "enseigne_slug_unique": {
+          "name": "enseigne_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.enseigne_alias": {
+      "name": "enseigne_alias",
+      "schema": "",
+      "columns": {
+        "valeur_brute": {
+          "name": "valeur_brute",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "enseigne_id": {
+          "name": "enseigne_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "enseigne_alias_enseigne_id_enseigne_id_fk": {
+          "name": "enseigne_alias_enseigne_id_enseigne_id_fk",
+          "tableFrom": "enseigne_alias",
+          "tableTo": "enseigne",
+          "columnsFrom": [
+            "enseigne_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fiche_enseigne": {
+      "name": "fiche_enseigne",
+      "schema": "",
+      "columns": {
+        "fiche_id": {
+          "name": "fiche_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enseigne_id": {
+          "name": "enseigne_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "points_de_vente": {
+          "name": "points_de_vente",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fiche_enseigne_fiche_id_fiche_id_fk": {
+          "name": "fiche_enseigne_fiche_id_fiche_id_fk",
+          "tableFrom": "fiche_enseigne",
+          "tableTo": "fiche",
+          "columnsFrom": [
+            "fiche_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fiche_enseigne_enseigne_id_enseigne_id_fk": {
+          "name": "fiche_enseigne_enseigne_id_enseigne_id_fk",
+          "tableFrom": "fiche_enseigne",
+          "tableTo": "enseigne",
+          "columnsFrom": [
+            "enseigne_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fiche_enseigne_fiche_id_enseigne_id_pk": {
+          "name": "fiche_enseigne_fiche_id_enseigne_id_pk",
+          "columns": [
+            "fiche_id",
+            "enseigne_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fiche_risque": {
+      "name": "fiche_risque",
+      "schema": "",
+      "columns": {
+        "fiche_id": {
+          "name": "fiche_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "risque_id": {
+          "name": "risque_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fiche_risque_fiche_id_fiche_id_fk": {
+          "name": "fiche_risque_fiche_id_fiche_id_fk",
+          "tableFrom": "fiche_risque",
+          "tableTo": "fiche",
+          "columnsFrom": [
+            "fiche_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fiche_risque_risque_id_risque_id_fk": {
+          "name": "fiche_risque_risque_id_risque_id_fk",
+          "tableFrom": "fiche_risque",
+          "tableTo": "risque",
+          "columnsFrom": [
+            "risque_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fiche_risque_fiche_id_risque_id_pk": {
+          "name": "fiche_risque_fiche_id_risque_id_pk",
+          "columns": [
+            "fiche_id",
+            "risque_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.risque": {
+      "name": "risque",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "libelle": {
+          "name": "libelle",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "famille": {
+          "name": "famille",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "risque_slug_unique": {
+          "name": "risque_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.risque_alias": {
+      "name": "risque_alias",
+      "schema": "",
+      "columns": {
+        "valeur_brute": {
+          "name": "valeur_brute",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "risque_id": {
+          "name": "risque_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "risque_alias_risque_id_risque_id_fk": {
+          "name": "risque_alias_risque_id_risque_id_fk",
+          "tableFrom": "risque_alias",
+          "tableTo": "risque",
+          "columnsFrom": [
+            "risque_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fiche_snapshot": {
+      "name": "fiche_snapshot",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "fiche_id": {
+          "name": "fiche_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "numero_version": {
+          "name": "numero_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contenu_hash": {
+          "name": "contenu_hash",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "observe_a": {
+          "name": "observe_a",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ingestion_run_id": {
+          "name": "ingestion_run_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "fiche_snapshot_fiche_id_id_idx": {
+          "name": "fiche_snapshot_fiche_id_id_idx",
+          "columns": [
+            {
+              "expression": "fiche_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"id\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "fiche_snapshot_fiche_id_fiche_id_fk": {
+          "name": "fiche_snapshot_fiche_id_fiche_id_fk",
+          "tableFrom": "fiche_snapshot",
+          "tableTo": "fiche",
+          "columnsFrom": [
+            "fiche_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fiche_snapshot_ingestion_run_id_ingestion_run_id_fk": {
+          "name": "fiche_snapshot_ingestion_run_id_ingestion_run_id_fk",
+          "tableFrom": "fiche_snapshot",
+          "tableTo": "ingestion_run",
+          "columnsFrom": [
+            "ingestion_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ingestion_run": {
+      "name": "ingestion_run",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "demarre_a": {
+          "name": "demarre_a",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "termine_a": {
+          "name": "termine_a",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nb_nouvelles": {
+          "name": "nb_nouvelles",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "nb_modifiees": {
+          "name": "nb_modifiees",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "nb_disparues": {
+          "name": "nb_disparues",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "nb_reapparues": {
+          "name": "nb_reapparues",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "nb_erreurs": {
+          "name": "nb_erreurs",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "nb_rederivees": {
+          "name": "nb_rederivees",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "nb_closes": {
+          "name": "nb_closes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "statut": {
+          "name": "statut",
+          "type": "ingestion_statut",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'en_cours'"
+        },
+        "erreur": {
+          "name": "erreur",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "champs_inconnus": {
+          "name": "champs_inconnus",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "champs_disparus": {
+          "name": "champs_disparus",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.evenement_fiche": {
+      "name": "evenement_fiche",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "fiche_id": {
+          "name": "fiche_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "type_evenement",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ingestion_run_id": {
+          "name": "ingestion_run_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "survenu_a": {
+          "name": "survenu_a",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "evenement_fiche_survenu_a_idx": {
+          "name": "evenement_fiche_survenu_a_idx",
+          "columns": [
+            {
+              "expression": "\"survenu_a\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "evenement_fiche_fiche_id_survenu_a_idx": {
+          "name": "evenement_fiche_fiche_id_survenu_a_idx",
+          "columns": [
+            {
+              "expression": "fiche_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"survenu_a\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "evenement_fiche_fiche_id_fiche_id_fk": {
+          "name": "evenement_fiche_fiche_id_fiche_id_fk",
+          "tableFrom": "evenement_fiche",
+          "tableTo": "fiche",
+          "columnsFrom": [
+            "fiche_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "evenement_fiche_ingestion_run_id_ingestion_run_id_fk": {
+          "name": "evenement_fiche_ingestion_run_id_ingestion_run_id_fk",
+          "tableFrom": "evenement_fiche",
+          "tableTo": "ingestion_run",
+          "columnsFrom": [
+            "ingestion_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "evenement_fiche_snapshot_id_fiche_snapshot_id_fk": {
+          "name": "evenement_fiche_snapshot_id_fiche_snapshot_id_fk",
+          "tableFrom": "evenement_fiche",
+          "tableTo": "fiche_snapshot",
+          "columnsFrom": [
+            "snapshot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.triage": {
+      "name": "triage",
+      "schema": "",
+      "columns": {
+        "valeur_brute": {
+          "name": "valeur_brute",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type_axe": {
+          "name": "type_axe",
+          "type": "triage_axe",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nb_occurrences": {
+          "name": "nb_occurrences",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "vu_a": {
+          "name": "vu_a",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "triage_axe_occurrences_idx": {
+          "name": "triage_axe_occurrences_idx",
+          "columns": [
+            {
+              "expression": "type_axe",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"nb_occurrences\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "triage_valeur_brute_type_axe_pk": {
+          "name": "triage_valeur_brute_type_axe_pk",
+          "columns": [
+            "valeur_brute",
+            "type_axe"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.departement": {
+      "name": "departement",
+      "schema": "",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "varchar(3)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "region_code": {
+          "name": "region_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "departement_region_code_region_code_fk": {
+          "name": "departement_region_code_region_code_fk",
+          "tableFrom": "departement",
+          "tableTo": "region",
+          "columnsFrom": [
+            "region_code"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "departement_slug_unique": {
+          "name": "departement_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fiche_departement": {
+      "name": "fiche_departement",
+      "schema": "",
+      "columns": {
+        "fiche_id": {
+          "name": "fiche_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "departement_code": {
+          "name": "departement_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "par_region": {
+          "name": "par_region",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "fiche_departement_departement_idx": {
+          "name": "fiche_departement_departement_idx",
+          "columns": [
+            {
+              "expression": "departement_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "fiche_departement_fiche_id_fiche_id_fk": {
+          "name": "fiche_departement_fiche_id_fiche_id_fk",
+          "tableFrom": "fiche_departement",
+          "tableTo": "fiche",
+          "columnsFrom": [
+            "fiche_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fiche_departement_departement_code_departement_code_fk": {
+          "name": "fiche_departement_departement_code_departement_code_fk",
+          "tableFrom": "fiche_departement",
+          "tableTo": "departement",
+          "columnsFrom": [
+            "departement_code"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fiche_departement_fiche_id_departement_code_pk": {
+          "name": "fiche_departement_fiche_id_departement_code_pk",
+          "columns": [
+            "fiche_id",
+            "departement_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.region": {
+      "name": "region",
+      "schema": "",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "varchar(3)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nom": {
+          "name": "nom",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "region_slug_unique": {
+          "name": "region_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.zone_alias": {
+      "name": "zone_alias",
+      "schema": "",
+      "columns": {
+        "valeur_brute": {
+          "name": "valeur_brute",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "departement_code": {
+          "name": "departement_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "zone_alias_departement_code_departement_code_fk": {
+          "name": "zone_alias_departement_code_departement_code_fk",
+          "tableFrom": "zone_alias",
+          "tableTo": "departement",
+          "columnsFrom": [
+            "departement_code"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "zone_alias_valeur_brute_departement_code_pk": {
+          "name": "zone_alias_valeur_brute_departement_code_pk",
+          "columns": [
+            "valeur_brute",
+            "departement_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.fiche_statut": {
+      "name": "fiche_statut",
+      "schema": "public",
+      "values": [
+        "en_cours",
+        "close",
+        "inconnu"
+      ]
+    },
+    "public.resolution_date_fin": {
+      "name": "resolution_date_fin",
+      "schema": "public",
+      "values": [
+        "champ_structure",
+        "texte_libre",
+        "absente"
+      ]
+    },
+    "public.zone_resolution": {
+      "name": "zone_resolution",
+      "schema": "public",
+      "values": [
+        "france_entiere",
+        "departements",
+        "partielle",
+        "liste_jointe",
+        "non_resolue",
+        "absente"
+      ]
+    },
+    "public.type_lot": {
+      "name": "type_lot",
+      "schema": "public",
+      "values": [
+        "precis",
+        "tous",
+        "liste",
+        "prefixe",
+        "suffixe",
+        "plage",
+        "periode",
+        "description",
+        "absent"
+      ]
+    },
+    "public.enseigne_type": {
+      "name": "enseigne_type",
+      "schema": "public",
+      "values": [
+        "enseigne",
+        "generique"
+      ]
+    },
+    "public.ingestion_statut": {
+      "name": "ingestion_statut",
+      "schema": "public",
+      "values": [
+        "en_cours",
+        "succes",
+        "echec"
+      ]
+    },
+    "public.type_evenement": {
+      "name": "type_evenement",
+      "schema": "public",
+      "values": [
+        "creation",
+        "modification",
+        "disparition",
+        "reapparition"
+      ]
+    },
+    "public.triage_axe": {
+      "name": "triage_axe",
+      "schema": "public",
+      "values": [
+        "marque",
+        "enseigne",
+        "risque",
+        "zone"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

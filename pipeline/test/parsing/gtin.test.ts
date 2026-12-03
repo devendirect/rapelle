@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyserGtin, estCandidatGtin } from "../../src/parsing/gtin";
+import { analyserGtin, estCandidatGtin } from "../../src/parsing/gtin.ts";
 
 describe("analyserGtin", () => {
   it("valide un EAN-13 réel extrait de la source", () => {

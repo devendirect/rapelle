@@ -3,8 +3,9 @@ import { gzipSync } from "node:zlib";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { creerDb, type Db } from "../../src/db/client";
-import { executerIngestion } from "../../src/ingest/run";
+import { creerDb, type Db } from "../../src/db/client.ts";
+import { executerIngestion } from "../../src/ingest/run.ts";
+import { DEPARTEMENTS, REGIONS } from "../../src/referentiel/territoires.ts";
 
 // Test d'intégration : nécessite une base PostgreSQL DÉDIÉE, dont le contenu
 // est effacé entre chaque cas. Opt-in explicite pour ne jamais toucher une
@@ -14,6 +15,8 @@ const URL_TEST = process.env["TEST_DATABASE_URL"];
 
 const TABLES_A_VIDER = [
   "evenement_fiche",
+  "fiche_departement",
+  "zone_alias",
   "fiche_snapshot",
   "produit_rappele",
   "fiche_enseigne",
@@ -86,6 +89,16 @@ describe.skipIf(!URL_TEST)("executerIngestion (intégration)", () => {
     pool = new Pool({ connectionString: URL_TEST });
     db = creerDb(pool);
     await migrate(db, { migrationsFolder: "src/db/migrations" });
+    // Référentiel stable, non vidé entre les cas : fiche_departement en dépend.
+    for (const r of REGIONS) {
+      await pool.query("INSERT INTO region (code, nom, slug) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [r.code, r.nom, `r-${r.code}`]);
+    }
+    for (const d of DEPARTEMENTS) {
+      await pool.query(
+        "INSERT INTO departement (code, nom, slug, region_code) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        [d.code, d.nom, `d-${d.code}`, d.region],
+      );
+    }
 
     serveur = createServer((_req, res) => {
       res.setHeader("Content-Encoding", "gzip");
@@ -333,5 +346,104 @@ describe.skipIf(!URL_TEST)("executerIngestion (intégration)", () => {
     expect(rows[0].gtin_valide).toBe(true);
     expect(rows[0].gtin_14).toBe("03701002416628");
     expect(rows[0].lot).toBe("l001");
+  });
+
+  it("écrit les départements d'une vente locale, aucun pour une vente nationale", async () => {
+    servir([
+      ficheSource({ id: 1, numero_fiche: "locale", zone_geographique_de_vente: "bas-rhin (67)|haut-rhin (68)" }),
+      ficheSource({ id: 2, numero_fiche: "nationale", rappel_guid: "guid-2", zone_geographique_de_vente: "france entière" }),
+    ]);
+    await executerIngestion({ db, pool, urlSource });
+
+    const { rows } = await pool.query(
+      `SELECT f.numero_fiche, f.vente_france_entiere, f.zone_resolution,
+              array_remove(array_agg(fd.departement_code ORDER BY fd.departement_code), NULL) AS deps
+       FROM fiche f LEFT JOIN fiche_departement fd ON fd.fiche_id = f.id
+       GROUP BY f.id ORDER BY f.numero_fiche`,
+    );
+    expect(rows).toEqual([
+      { numero_fiche: "locale", vente_france_entiere: false, zone_resolution: "departements", deps: ["67", "68"] },
+      { numero_fiche: "nationale", vente_france_entiere: true, zone_resolution: "france_entiere", deps: [] },
+    ]);
+  });
+
+  it("envoie une zone non reconnue en triage", async () => {
+    servir([ficheSource({ zone_geographique_de_vente: "thionville 57" })]);
+    await executerIngestion({ db, pool, urlSource });
+
+    const { rows } = await pool.query("SELECT valeur_brute FROM triage WHERE type_axe = 'zone'");
+    expect(rows).toEqual([{ valeur_brute: "thionville 57" }]);
+  });
+
+  it("garde un décompte exact du triage après une redérivation générale", async () => {
+    servir([ficheSource({ zone_geographique_de_vente: "thionville 57" })]);
+    await executerIngestion({ db, pool, urlSource });
+    // Un alias sans rapport change l'empreinte : toutes les fiches sont redérivées.
+    await pool.query("INSERT INTO zone_alias (valeur_brute, departement_code) VALUES ('autre lieu', '01')");
+    await executerIngestion({ db, pool, urlSource });
+
+    const { rows } = await pool.query("SELECT nb_occurrences FROM triage WHERE valeur_brute = 'thionville 57'");
+    expect(rows).toEqual([{ nb_occurrences: 1 }]);
+  });
+
+  // Sans empreinte de dérivation, un alias curé n'atteignait jamais une fiche
+  // au contenu inchangé : le chemin rapide la sautait indéfiniment.
+  it("redérive une fiche inchangée quand un alias est ajouté, sans snapshot ni événement", async () => {
+    servir([ficheSource({ zone_geographique_de_vente: "thionville 57" })]);
+    await executerIngestion({ db, pool, urlSource });
+
+    await pool.query("INSERT INTO zone_alias (valeur_brute, departement_code) VALUES ('thionville 57', '57')");
+    const r = await executerIngestion({ db, pool, urlSource });
+
+    expect(r).toMatchObject({ nbNouvelles: 0, nbModifiees: 0, nbRederivees: 1 });
+    const deps = await pool.query("SELECT departement_code FROM fiche_departement");
+    expect(deps.rows).toEqual([{ departement_code: "57" }]);
+    const snaps = await pool.query("SELECT count(*)::int AS n FROM fiche_snapshot");
+    expect(snaps.rows[0].n).toBe(1);
+    const evts = await pool.query("SELECT count(*)::int AS n FROM evenement_fiche");
+    expect(evts.rows[0].n).toBe(1);
+
+    // Une fois redérivée, la fiche reprend le chemin rapide.
+    const r3 = await executerIngestion({ db, pool, urlSource });
+    expect(r3.nbRederivees).toBe(0);
+  });
+
+  // Le statut dépend de la date du jour : sans cette passe, un rappel dont la
+  // date de fin passait restait « en cours » tant que la fiche ne changeait pas.
+  it("clôt un rappel dont la date de fin est échue, même si sa fiche est inchangée", async () => {
+    servir([ficheSource()]);
+    await executerIngestion({ db, pool, urlSource });
+    // Simule le passage du temps : la date de fin connue est désormais révolue.
+    await pool.query("UPDATE fiche SET date_fin_procedure = '2000-01-01', statut = 'en_cours'");
+
+    const r = await executerIngestion({ db, pool, urlSource });
+
+    expect(r.nbCloses).toBe(1);
+    const { rows } = await pool.query("SELECT statut FROM fiche");
+    expect(rows[0].statut).toBe("close");
+    const run = await pool.query("SELECT nb_closes FROM ingestion_run ORDER BY id DESC LIMIT 1");
+    expect(run.rows[0].nb_closes).toBe(1);
+  });
+
+  // Format adopté par la source en 2026 : l'ancien analyseur n'en extrayait
+  // aucun GTIN (0 sur 4 054 lignes après un run complet).
+  it("extrait les produits du format structuré par '$' et qualifie leur lot", async () => {
+    servir([
+      ficheSource({
+        identification_produits: [
+          "2000000286631$tous les lots$date limite de consommation$2026-12-04$",
+          "3410280141671$code lot commençant par 11 323$date de durabilité minimale$2027-01-29$",
+        ],
+      }),
+    ]);
+    await executerIngestion({ db, pool, urlSource });
+
+    const { rows } = await pool.query(
+      "SELECT gtin_14, type_lot, lot_motifs, gtin_magasin FROM produit_rappele ORDER BY id",
+    );
+    expect(rows).toEqual([
+      { gtin_14: "02000000286631", type_lot: "tous", lot_motifs: null, gtin_magasin: true },
+      { gtin_14: "03410280141671", type_lot: "prefixe", lot_motifs: ["11 323"], gtin_magasin: false },
+    ]);
   });
 });

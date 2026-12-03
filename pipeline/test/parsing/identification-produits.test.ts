@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { analyserIdentificationProduits } from "../../src/parsing/identification-produits";
-import cas from "../fixtures/identification-produits.cases.json";
+import { analyserIdentificationProduits } from "../../src/parsing/identification-produits.ts";
+import cas from "../fixtures/identification-produits.cases.json" with { type: "json" };
 
 describe("analyserIdentificationProduits", () => {
   it("extrait un quadruplet régulier (code, lot, type de date, date)", () => {
@@ -12,7 +12,9 @@ describe("analyserIdentificationProduits", () => {
         gtinValide: true,
         lot: "5175n",
         dateLimite: "2026-09-12",
+        dateLimiteFin: null,
         typeDate: "date de durabilité minimale",
+        reference: null,
       },
     ]);
   });
@@ -28,7 +30,16 @@ describe("analyserIdentificationProduits", () => {
   it("conserve un code numérique de la bonne longueur mais à clé de contrôle invalide", () => {
     const resultat = analyserIdentificationProduits(cas.codeFictifInvalide.tokens);
     expect(resultat).toEqual([
-      { gtinBrut: "20200412", gtin14: null, gtinValide: false, lot: "non concerné", dateLimite: null, typeDate: null },
+      {
+        gtinBrut: "20200412",
+        gtin14: null,
+        gtinValide: false,
+        lot: "non concerné",
+        dateLimite: null,
+        dateLimiteFin: null,
+        typeDate: null,
+        reference: null,
+      },
     ]);
   });
 
@@ -65,5 +76,46 @@ describe("analyserIdentificationProduits", () => {
   it("classe normalement une date ISO valide", () => {
     const resultat = analyserIdentificationProduits(["3701002416628", "2021-02-28"]);
     expect(resultat[0]?.dateLimite).toBe("2021-02-28");
+  });
+
+  // Format structuré « code$lot$type$date$date de fin », cas réels de 2026.
+  describe("format structuré par '$'", () => {
+    it("extrait code-barres, lot, type et date (fiche 2026-11-0215)", () => {
+      expect(analyserIdentificationProduits(["3770001302096$60856138$date de durabilité minimale$2027-09-24$"])).toEqual([
+        {
+          gtinBrut: "3770001302096",
+          gtin14: "03770001302096",
+          gtinValide: true,
+          lot: "60856138",
+          dateLimite: "2027-09-24",
+          dateLimiteFin: null,
+          typeDate: "date de durabilité minimale",
+          reference: null,
+        },
+      ]);
+    });
+
+    it("lit une fourchette de dates limites", () => {
+      const [p] = analyserIdentificationProduits(["0204644000000$tous les lots$date limite de consommation$2026-11-06$2026-11-15"]);
+      expect(p).toMatchObject({ lot: "tous les lots", dateLimite: "2026-11-06", dateLimiteFin: "2026-11-15" });
+    });
+
+    it("traite « non concerné » comme une absence de type de date", () => {
+      const [p] = analyserIdentificationProduits(["$lot s45021126$non concerné$$"]);
+      expect(p).toMatchObject({ gtinBrut: null, lot: "lot s45021126", typeDate: null, dateLimite: null });
+    });
+
+    it("garde en référence un code qui n'est pas un GTIN (période de fabrication d'un véhicule)", () => {
+      const [p] = analyserIdentificationProduits(["17.02.2026 - 05.03.2026$$$$"]);
+      expect(p).toMatchObject({ gtinBrut: null, lot: null, reference: "17.02.2026 - 05.03.2026" });
+    });
+
+    it("produit une ligne par chaîne pour une fiche à plusieurs produits", () => {
+      const r = analyserIdentificationProduits([
+        "4056489736738$c28921$date de durabilité minimale$2027-03-31$",
+        "4056489736745$c28921$date de durabilité minimale$2027-03-31$",
+      ]);
+      expect(r.map((p) => p.gtinBrut)).toEqual(["4056489736738", "4056489736745"]);
+    });
   });
 });

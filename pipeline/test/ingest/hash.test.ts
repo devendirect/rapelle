@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasherPayload } from "../../src/ingest/hash";
+import { hasherPayload } from "../../src/ingest/hash.ts";
 
 // La stabilité de ce hash est l'hypothèse qui fonde toute la détection de
 // modification (piège n°4) : un hash instable produirait un snapshot par run

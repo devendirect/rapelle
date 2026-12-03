@@ -1,14 +1,15 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import type { Pool, PoolClient } from "pg";
-import { chargerMoteurAlias, viderFileTriage, type MoteurAlias } from "../alias/engine";
-import { resoudreEnseignes } from "../alias/enseigne";
-import { resoudreMarque } from "../alias/marque";
-import { resoudreRisques } from "../alias/risque";
-import type { Db } from "../db/client";
+import { chargerMoteurAlias, noterTriage, viderFileTriage, type MoteurAlias } from "../alias/engine.ts";
+import { resoudreEnseignes } from "../alias/enseigne.ts";
+import { resoudreMarque } from "../alias/marque.ts";
+import { resoudreRisques } from "../alias/risque.ts";
+import type { Db } from "../db/client.ts";
 import {
   categorie,
   evenementFiche,
   fiche,
+  ficheDepartement,
   ficheEnseigne,
   ficheRisque,
   ficheSnapshot,
@@ -16,13 +17,15 @@ import {
   marque,
   produitRappele,
   sousCategorie,
-} from "../db/schema";
-import { analyserIdentificationProduits } from "../parsing/identification-produits";
-import { analyserFichesSource, telechargerFichierSource } from "../source/fetch";
-import type { RappelConsoFiche } from "../source/schema";
-import { deriverEtatFiche } from "./deriver-fiche";
-import { hasherPayload } from "./hash";
-import { slugifier } from "./slug";
+} from "../db/schema/index.ts";
+import { analyserIdentificationProduits } from "../parsing/identification-produits.ts";
+import { analyserLot } from "../parsing/lot.ts";
+import { analyserZoneVente, type ZoneVente } from "../parsing/zone-vente.ts";
+import { analyserFichesSource, telechargerFichierSource } from "../source/fetch.ts";
+import type { RappelConsoFiche } from "../source/schema.ts";
+import { deriverEtatFiche } from "./deriver-fiche.ts";
+import { hasherPayload } from "./hash.ts";
+import { slugifier } from "./slug.ts";
 
 export interface OptionsIngestion {
   db: Db;
@@ -37,6 +40,10 @@ export interface ResultatIngestion {
   nbDisparues: number;
   nbReapparues: number;
   nbErreurs: number;
+  /** Fiches au contenu inchangé, redérivées parce que les règles ont changé. */
+  nbRederivees: number;
+  /** Rappels passés de « en cours » à « clos » parce que leur date de fin est échue. */
+  nbCloses: number;
 }
 
 // Identifiant arbitraire mais stable du verrou consultatif d'ingestion.
@@ -56,6 +63,7 @@ interface EtatConnu {
   contenuHash: string;
   presenteDansSource: boolean;
   aUneDateDeFin: boolean;
+  empreinteDerivation: string;
 }
 
 // ---------------------------------------------------------------- verrou
@@ -141,14 +149,45 @@ async function remplacerProduitsRappeles(db: Db, ficheId: number, tokens: readon
   await db.delete(produitRappele).where(eq(produitRappele.ficheId, ficheId));
   const produits = analyserIdentificationProduits(tokens);
   if (produits.length === 0) return;
-  await db.insert(produitRappele).values(produits.map((p) => ({ ficheId, ...p })));
+  await db.insert(produitRappele).values(
+    produits.map((p) => {
+      // Sans lot, une référence datée (période de fabrication d'un véhicule)
+      // en tient lieu.
+      const lot = analyserLot(p.lot ?? (p.reference && /\d/.test(p.reference) ? p.reference : null));
+      return {
+        ficheId,
+        ...p,
+        typeLot: lot.type,
+        lotMotifs: lot.motifs.length > 0 ? lot.motifs : null,
+        periodeDebut: lot.periodeDebut,
+        periodeFin: lot.periodeFin,
+        gtinMagasin: p.gtin14 !== null && p.gtin14.slice(1).startsWith("2"),
+      };
+    }),
+  );
 }
 
 async function remplacerEnseignes(db: Db, moteur: MoteurAlias, ficheId: number, texte: string | null): Promise<void> {
   await db.delete(ficheEnseigne).where(eq(ficheEnseigne.ficheId, ficheId));
-  const ids = resoudreEnseignes(moteur, texte);
-  if (ids.length === 0) return;
-  await db.insert(ficheEnseigne).values(ids.map((enseigneId) => ({ ficheId, enseigneId })));
+  const enseignes = resoudreEnseignes(moteur, texte);
+  if (enseignes.length === 0) return;
+  await db.insert(ficheEnseigne).values(
+    enseignes.map((e) => ({
+      ficheId,
+      enseigneId: e.enseigneId,
+      pointsDeVente: e.pointsDeVente.length > 0 ? e.pointsDeVente : null,
+    })),
+  );
+}
+
+async function remplacerDepartements(db: Db, ficheId: number, zone: ZoneVente): Promise<void> {
+  await db.delete(ficheDepartement).where(eq(ficheDepartement.ficheId, ficheId));
+  if (zone.departements.length === 0) return;
+  await db
+    .insert(ficheDepartement)
+    .values(
+      zone.departements.map((departementCode) => ({ ficheId, departementCode, parRegion: zone.parRegion.includes(departementCode) })),
+    );
 }
 
 async function remplacerRisques(db: Db, moteur: MoteurAlias, ficheId: number, texte: string | null): Promise<void> {
@@ -169,8 +208,10 @@ interface ContexteTraitement {
 }
 
 /**
- * Écrit une fiche nouvelle, modifiée ou réapparue. Les fiches inchangées ne
- * passent jamais ici : elles sont traitées en masse (cf. executerIngestion).
+ * Écrit une fiche nouvelle, modifiée ou réapparue (mode "ecriture"), ou
+ * redérive une fiche au contenu inchangé dont les règles de dérivation ont
+ * évolué (mode "rederivation" : ni snapshot ni événement, la source n'a pas
+ * bougé). Les fiches inchangées et à jour ne passent jamais ici.
  */
 async function ecrireFiche(
   ctx: ContexteTraitement,
@@ -178,6 +219,7 @@ async function ecrireFiche(
   payload: Record<string, unknown>,
   hash: string,
   connue: EtatConnu | undefined,
+  mode: "ecriture" | "rederivation" = "ecriture",
 ): Promise<void> {
   const { db, moteur, cache, maintenant, runId } = ctx;
 
@@ -187,6 +229,8 @@ async function ecrireFiche(
   const categorieId = await resoudreCategorie(db, cache, source.categorie_produit);
   const sousCategorieId = await resoudreSousCategorie(db, cache, categorieId, source.sous_categorie_produit);
   const marqueId = resoudreMarque(moteur, source.marque_produit);
+  const zone = analyserZoneVente(source.zone_geographique_de_vente, moteur.zones);
+  for (const fragment of zone.nonReconnus) noterTriage(moteur, "zone", fragment);
 
   const etat = deriverEtatFiche(source, {
     presenteDansSource: true,
@@ -195,6 +239,8 @@ async function ecrireFiche(
     marqueId,
     maintenant,
     contenuHash: hash,
+    zone,
+    empreinteDerivation: moteur.empreinte,
   });
 
   await db.transaction(async (tx) => {
@@ -206,6 +252,13 @@ async function ecrireFiche(
       const [creee] = await tx.insert(fiche).values(etat).returning({ id: fiche.id });
       ficheId = creee!.id;
     }
+
+    await remplacerProduitsRappeles(tx, ficheId, source.identification_produits);
+    await remplacerEnseignes(tx, moteur, ficheId, source.distributeurs);
+    await remplacerRisques(tx, moteur, ficheId, source.risques_encourus);
+    await remplacerDepartements(tx, ficheId, zone);
+
+    if (mode === "rederivation") return;
 
     const [snapshot] = await tx
       .insert(ficheSnapshot)
@@ -239,10 +292,6 @@ async function ecrireFiche(
         })),
       );
     }
-
-    await remplacerProduitsRappeles(tx, ficheId, source.identification_produits);
-    await remplacerEnseignes(tx, moteur, ficheId, source.distributeurs);
-    await remplacerRisques(tx, moteur, ficheId, source.risques_encourus);
   });
 }
 
@@ -298,6 +347,21 @@ async function marquerDisparues(
   });
 }
 
+// Le statut se dérive d'une date de fin comparée au jour d'observation : il
+// change donc avec le temps, sans que la fiche source ne bouge. Le chemin
+// rapide ne recalculant rien, sans cette passe un rappel échu restait
+// « en cours » indéfiniment. Comparaison stricte, comme resoudreStatut : le
+// jour de fin lui-même est encore « en cours ».
+async function cloreRappelsEchus(db: Db, maintenant: Date): Promise<number> {
+  const aujourdhui = maintenant.toISOString().slice(0, 10);
+  const closes = await db
+    .update(fiche)
+    .set({ statut: "close", updatedAt: maintenant })
+    .where(and(eq(fiche.statut, "en_cours"), isNotNull(fiche.dateFinProcedure), lt(fiche.dateFinProcedure, aujourdhui)))
+    .returning({ id: fiche.id });
+  return closes.length;
+}
+
 // Compteur dénormalisé, recalculé en fin de run plutôt que maintenu au fil de
 // l'eau : la table marque est petite et le calcul exact évite toute dérive.
 // Ne comptabilise que les fiches encore présentes dans la source.
@@ -326,6 +390,8 @@ export async function executerIngestion({ db, pool, urlSource }: OptionsIngestio
   let nbDisparues = 0;
   let nbReapparues = 0;
   let nbErreurs = 0;
+  let nbRederivees = 0;
+  let nbCloses = 0;
 
   try {
     const brut = await telechargerFichierSource(urlSource);
@@ -339,6 +405,7 @@ export async function executerIngestion({ db, pool, urlSource }: OptionsIngestio
           contenuHash: fiche.contenuHash,
           presenteDansSource: fiche.presenteDansSource,
           aUneDateDeFin: sql<boolean>`${fiche.dateFinProcedure} IS NOT NULL`,
+          empreinteDerivation: fiche.empreinteDerivation,
         })
         .from(fiche),
       chargerMoteurAlias(db),
@@ -377,10 +444,23 @@ export async function executerIngestion({ db, pool, urlSource }: OptionsIngestio
       const hash = hasherPayload(resultat.payload);
       const connue = parNumeroFiche.get(source.numero_fiche);
 
-      // Chemin rapide : contenu identique et fiche déjà présente. Aucune
-      // requête ici — l'observation est enregistrée en masse en fin de run.
-      if (connue && connue.contenuHash === hash && connue.presenteDansSource) {
+      const contenuInchange = connue !== undefined && connue.contenuHash === hash && connue.presenteDansSource;
+
+      // Chemin rapide : contenu identique, fiche présente, règles inchangées.
+      // Aucune requête ici — l'observation est enregistrée en masse en fin de run.
+      if (connue && contenuInchange && connue.empreinteDerivation === moteur.empreinte) {
         inchangees.push(connue.id);
+        continue;
+      }
+
+      if (contenuInchange) {
+        try {
+          await ecrireFiche(ctx, source, resultat.payload, hash, connue, "rederivation");
+          nbRederivees++;
+        } catch (erreur) {
+          nbErreurs++;
+          console.error(`[ingestion] échec de redérivation sur la fiche ${source.numero_fiche} :`, erreur);
+        }
         continue;
       }
 
@@ -412,7 +492,9 @@ export async function executerIngestion({ db, pool, urlSource }: OptionsIngestio
     await marquerDisparues(db, disparues, runId, maintenant);
     nbDisparues = disparues.length;
 
-    await viderFileTriage(db, moteur);
+    nbCloses = await cloreRappelsEchus(db, maintenant);
+    // Aucune fiche passée par le chemin rapide : le décompte de la file est complet.
+    await viderFileTriage(db, moteur, inchangees.length === 0);
     await recalculerCompteursMarque(db);
 
     if (champsInconnus.size > 0 || champsDisparus.size > 0) {
@@ -431,6 +513,8 @@ export async function executerIngestion({ db, pool, urlSource }: OptionsIngestio
         nbDisparues,
         nbReapparues,
         nbErreurs,
+        nbRederivees,
+        nbCloses,
         champsInconnus: champsInconnus.size > 0 ? [...champsInconnus] : null,
         champsDisparus: champsDisparus.size > 0 ? [...champsDisparus] : null,
       })
@@ -460,5 +544,5 @@ export async function executerIngestion({ db, pool, urlSource }: OptionsIngestio
     await libererVerrou(verrou);
   }
 
-  return { runId, nbNouvelles, nbModifiees, nbDisparues, nbReapparues, nbErreurs };
+  return { runId, nbNouvelles, nbModifiees, nbDisparues, nbReapparues, nbErreurs, nbRederivees, nbCloses };
 }

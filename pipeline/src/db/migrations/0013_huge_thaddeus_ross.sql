@@ -1,0 +1,1 @@
+ALTER TABLE "commune" ADD COLUMN "population" integer;

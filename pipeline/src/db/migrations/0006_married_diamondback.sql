@@ -1,0 +1,2 @@
+ALTER TABLE "marque" ADD COLUMN "enseigne_id" integer;--> statement-breakpoint
+ALTER TABLE "marque" ADD CONSTRAINT "marque_enseigne_id_enseigne_id_fk" FOREIGN KEY ("enseigne_id") REFERENCES "public"."enseigne"("id") ON DELETE no action ON UPDATE no action;

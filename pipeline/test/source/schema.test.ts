@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detecterDerive, rappelConsoFicheSchema } from "../../src/source/schema";
+import { detecterDerive, rappelConsoFicheSchema } from "../../src/source/schema.ts";
 
 const PAYLOAD_MINIMAL_VALIDE = {
   id: 1,

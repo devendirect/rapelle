@@ -1,7 +1,7 @@
 import { desc } from "drizzle-orm";
 import { bigint, bigserial, index, integer, pgEnum, pgTable, timestamp } from "drizzle-orm/pg-core";
-import { ficheSnapshot, ingestionRun } from "./ingestion";
-import { fiche } from "./fiche";
+import { ficheSnapshot, ingestionRun } from "./ingestion.ts";
+import { fiche } from "./fiche.ts";
 
 export const typeEvenement = pgEnum("type_evenement", [
   "creation",

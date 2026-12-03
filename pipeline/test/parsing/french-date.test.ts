@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parserDateFrancaiseEnToutesLettres, parserDateNumeriqueFrancaise } from "../../src/parsing/french-date";
+import { parserDateFrancaiseEnToutesLettres, parserDateNumeriqueFrancaise } from "../../src/parsing/french-date.ts";
 
 describe("parserDateNumeriqueFrancaise", () => {
   it("parse dd/mm/yyyy", () => {

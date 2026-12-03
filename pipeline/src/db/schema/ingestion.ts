@@ -11,7 +11,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
-import { fiche } from "./fiche";
+import { fiche } from "./fiche.ts";
 
 export const ingestionStatut = pgEnum("ingestion_statut", ["en_cours", "succes", "echec"]);
 
@@ -26,6 +26,10 @@ export const ingestionRun = pgTable("ingestion_run", {
   nbReapparues: integer("nb_reapparues").notNull().default(0),
   // Fiches écartées (validation ou insertion) sans interrompre le run.
   nbErreurs: integer("nb_erreurs").notNull().default(0),
+  // Fiches inchangées mais redérivées (règles ou alias modifiés depuis).
+  nbRederivees: integer("nb_rederivees").notNull().default(0),
+  // Rappels passés à « clos » parce que leur date de fin est échue.
+  nbCloses: integer("nb_closes").notNull().default(0),
   statut: ingestionStatut("statut").notNull().default("en_cours"),
   // Cause de l'échec : sans ça, un run en erreur n'est pas diagnosticable.
   erreur: text("erreur"),

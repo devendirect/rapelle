@@ -1,5 +1,5 @@
-import { estDateIsoValide } from "./date-iso";
-import { analyserGtin, estCandidatGtin } from "./gtin";
+import { estDateIsoValide } from "./date-iso.ts";
+import { analyserGtin, estCandidatGtin } from "./gtin.ts";
 
 // Piège n°1 : seuls 44,2 % des fiches suivent une structure de blocs
 // régulière (vérifié sur le fichier réel). Le classificateur ne se fie
@@ -12,7 +12,11 @@ export interface ProduitIdentifie {
   gtinValide: boolean;
   lot: string | null;
   dateLimite: string | null;
+  /** Fin d'une fourchette de dates limites (« du 06/11 au 15/11 »), format structuré seulement. */
+  dateLimiteFin: string | null;
   typeDate: string | null;
+  /** Code non GTIN cité à la place du code-barres (période de fabrication d'un véhicule, référence interne). */
+  reference: string | null;
 }
 
 type TypeToken = "gtin" | "date_iso" | "libelle_type_date" | "reste";
@@ -96,7 +100,7 @@ function extraireProduitsDuBloc(bloc: readonly string[]): ProduitIdentifie[] {
 
   if (codes.length === 0) {
     if (!dateLimite && !typeDate && !lot) return [];
-    return [{ gtinBrut: null, gtin14: null, gtinValide: false, lot, dateLimite, typeDate }];
+    return [{ gtinBrut: null, gtin14: null, gtinValide: false, lot, dateLimite, dateLimiteFin: null, typeDate, reference: null }];
   }
 
   return codes.map((code) => {
@@ -109,11 +113,42 @@ function extraireProduitsDuBloc(bloc: readonly string[]): ProduitIdentifie[] {
       gtinValide: analyse.valide,
       lot,
       dateLimite,
+      dateLimiteFin: null,
       typeDate,
+      reference: null,
     };
   });
 }
 
+// Format observé depuis 2026 : une chaîne par produit, champs séparés par
+// '$' — « code$lot$type de date$date$date de fin ». Mesuré sur le fichier
+// réel : 35 786 blocs sur 35 812 ont exactement ces 5 champs. Le second champ
+// date, quand il est rempli, borne une fourchette de dates limites. L'ancien
+// analyseur (tokens et '|') ne reconnaissait aucun GTIN dans ce format.
+const TYPES_DATE_SANS_OBJET = new Set(["", "non concerné", "undefined"]);
+
+function extraireProduitStructure(chaine: string): ProduitIdentifie[] {
+  const [codeBrut = "", lotBrut = "", typeBrut = "", date1 = "", date2 = ""] = chaine.split("$").map((c) => c.trim());
+  const lot = lotBrut.length > 0 ? lotBrut : null;
+  const typeDate = TYPES_DATE_SANS_OBJET.has(typeBrut.toLowerCase()) ? null : typeBrut;
+  const dateLimite = estDateIsoValide(date1) ? date1 : null;
+  const dateLimiteFin = estDateIsoValide(date2) && date2 !== date1 ? date2 : null;
+
+  if (estCandidatGtin(codeBrut)) {
+    const analyse = analyserGtin(codeBrut)!;
+    return [
+      { gtinBrut: analyse.code, gtin14: analyse.gtin14, gtinValide: analyse.valide, lot, dateLimite, dateLimiteFin, typeDate, reference: null },
+    ];
+  }
+
+  const reference = codeBrut.length > 0 ? codeBrut : null;
+  if (!reference && !lot && !dateLimite && !typeDate) return [];
+  return [{ gtinBrut: null, gtin14: null, gtinValide: false, lot, dateLimite, dateLimiteFin, typeDate, reference }];
+}
+
 export function analyserIdentificationProduits(tokens: readonly string[]): ProduitIdentifie[] {
+  // Les deux formats ne cohabitent pas dans une même fiche : la présence d'un
+  // '$' signale le format structuré (une chaîne = un produit).
+  if (tokens.some((t) => t.includes("$"))) return tokens.flatMap(extraireProduitStructure);
   return decouperEnBlocs(tokens).flatMap(extraireProduitsDuBloc);
 }

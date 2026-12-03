@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resoudreStatut } from "../../src/parsing/statut";
+import { resoudreStatut } from "../../src/parsing/statut.ts";
 
 const AUJOURDHUI = "2026-08-01";
 

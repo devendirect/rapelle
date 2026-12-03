@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugifier } from "../../src/ingest/slug";
+import { slugifier } from "../../src/ingest/slug.ts";
 
 describe("slugifier", () => {
   it("retire les accents et met en minuscules", () => {

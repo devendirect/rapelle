@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { deriverEtatFiche } from "../../src/ingest/deriver-fiche";
-import type { RappelConsoFiche } from "../../src/source/schema";
+import { deriverEtatFiche } from "../../src/ingest/deriver-fiche.ts";
+import type { RappelConsoFiche } from "../../src/source/schema.ts";
 
 function construireFicheSource(overrides: Partial<RappelConsoFiche> = {}): RappelConsoFiche {
   return {
@@ -49,6 +49,8 @@ const CONTEXTE_BASE = {
   marqueId: null,
   maintenant: new Date("2026-08-01T00:00:00Z"),
   contenuHash: "a".repeat(64),
+  zone: { franceEntiere: true, departements: [], resolution: "france_entiere" as const, nonReconnus: [], regions: [], parRegion: [] },
+  empreinteDerivation: "v2-test",
 };
 
 describe("deriverEtatFiche", () => {

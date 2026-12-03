@@ -1,5 +1,9 @@
-import { resoudreStatut, type ResolutionStatutDe, type Statut } from "../parsing/statut";
-import type { RappelConsoFiche } from "../source/schema";
+import { resoudreStatut, type ResolutionStatutDe, type Statut } from "../parsing/statut.ts";
+import { mentionneUneListeJointe } from "../alias/enseigne.ts";
+import { extrairePlagesVin } from "../parsing/lot.ts";
+import { analyserSalubrite } from "../parsing/salubrite.ts";
+import type { ResolutionZone, ZoneVente } from "../parsing/zone-vente.ts";
+import type { RappelConsoFiche } from "../source/schema.ts";
 
 export interface ContexteDerivation {
   presenteDansSource: boolean;
@@ -9,6 +13,10 @@ export interface ContexteDerivation {
   maintenant: Date;
   /** Hash du payload observé, recopié sur la fiche pour le chemin rapide. */
   contenuHash: string;
+  /** Zone de vente déjà analysée (l'analyse dépend des alias curés). */
+  zone: ZoneVente;
+  /** Empreinte des règles de dérivation appliquées (cf. engine). */
+  empreinteDerivation: string;
 }
 
 export interface EtatFicheDerive {
@@ -24,8 +32,11 @@ export interface EtatFicheDerive {
   categorieId: number;
   sousCategorieId: number;
   marqueId: number | null;
+  marqueTexte: string | null;
+  distributeursTexte: string | null;
   libelle: string;
   modelesOuReferences: string | null;
+  plagesVin: string[] | null;
   motifRappel: string | null;
   conditionnements: string | null;
   dateDebutCommercialisation: string | null;
@@ -34,6 +45,10 @@ export interface EtatFicheDerive {
   marqueSalubrite: string | null;
   informationsComplementaires: string | null;
   zoneGeographiqueTexte: string | null;
+  venteFranceEntiere: boolean;
+  zoneResolution: ResolutionZone;
+  regionsVente: string[] | null;
+  agrements: string[] | null;
   preconisationsSanitaires: string | null;
   descriptionComplementaireRisque: string | null;
   conduitesATenirParLeConsommateur: string | null;
@@ -43,10 +58,12 @@ export interface EtatFicheDerive {
   liensImages: string[] | null;
   lienListeProduits: string | null;
   lienListeDistributeurs: string | null;
+  distributeursListeJointe: boolean;
   lienAffichettePdf: string;
   lienFicheRappel: string;
   presenteDansSource: boolean;
   derniereObservation: Date;
+  empreinteDerivation: string;
 }
 
 // La source emploie "9999-12-31" comme sentinelle signifiant « pas de fin
@@ -97,8 +114,14 @@ export function deriverEtatFiche(source: RappelConsoFiche, contexte: ContexteDer
     categorieId: contexte.categorieId,
     sousCategorieId: contexte.sousCategorieId,
     marqueId: contexte.marqueId,
+    marqueTexte: source.marque_produit,
+    distributeursTexte: source.distributeurs,
     libelle: source.libelle,
     modelesOuReferences: source.modeles_ou_references,
+    plagesVin: (() => {
+      const plages = extrairePlagesVin(source.modeles_ou_references);
+      return plages.length > 0 ? plages : null;
+    })(),
     motifRappel: source.motif_rappel,
     conditionnements: source.conditionnements,
     dateDebutCommercialisation: source.date_debut_commercialisation,
@@ -107,6 +130,13 @@ export function deriverEtatFiche(source: RappelConsoFiche, contexte: ContexteDer
     marqueSalubrite: source.marque_salubrite,
     informationsComplementaires: source.informations_complementaires,
     zoneGeographiqueTexte: source.zone_geographique_de_vente,
+    venteFranceEntiere: contexte.zone.franceEntiere,
+    zoneResolution: contexte.zone.resolution,
+    regionsVente: contexte.zone.regions.length > 0 ? contexte.zone.regions : null,
+    agrements: (() => {
+      const a = analyserSalubrite(source.marque_salubrite);
+      return a.length > 0 ? a : null;
+    })(),
     preconisationsSanitaires: source.preconisations_sanitaires,
     descriptionComplementaireRisque: source.description_complementaire_risque,
     conduitesATenirParLeConsommateur: source.conduites_a_tenir_par_le_consommateur,
@@ -116,9 +146,12 @@ export function deriverEtatFiche(source: RappelConsoFiche, contexte: ContexteDer
     liensImages: decouperLiensImages(source.liens_vers_les_images),
     lienListeProduits: source.lien_vers_la_liste_des_produits,
     lienListeDistributeurs: source.lien_vers_la_liste_des_distributeurs,
+    distributeursListeJointe:
+      source.lien_vers_la_liste_des_distributeurs !== null || mentionneUneListeJointe(source.distributeurs),
     lienAffichettePdf: source.lien_vers_affichette_pdf,
     lienFicheRappel: source.lien_vers_la_fiche_rappel,
     presenteDansSource: contexte.presenteDansSource,
     derniereObservation: contexte.maintenant,
+    empreinteDerivation: contexte.empreinteDerivation,
   };
 }

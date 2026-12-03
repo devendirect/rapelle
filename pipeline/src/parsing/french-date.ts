@@ -1,4 +1,4 @@
-import { formaterDateIso } from "./date-iso";
+import { formaterDateIso } from "./date-iso.ts";
 
 // Parsing de dates en français, utilisé en repli par le résolveur de statut
 // (piège n°2) sur des champs texte libre. Deux formats réels observés :
