@@ -1,8 +1,9 @@
 ---
-import LigneRappel from "../components/LigneRappel.astro";
+import ListeRappels from "../components/ListeRappels.astro";
 import Pagination from "../components/Pagination.astro";
 import Base from "../layouts/Base.astro";
-import { nombre, nomCategorie, nomSousCategorie } from "../lib/format.ts";
+import { nombre, nomCategorie, nomSousCategorie, numeroAgrement } from "../lib/format.ts";
+import { corriger } from "../lib/orthographe.ts";
 import { departements, enseignes, listeRappels, risques, TAILLE_PAGE, type Filtres } from "../lib/requetes.ts";
 
 // ------------------------------------------------------------ lecture des paramètres
@@ -19,20 +20,36 @@ const filtres: Filtres = {
   risque: u.get("risque") || undefined,
   marque: u.get("marque") || undefined,
   enseigne: u.get("enseigne") || undefined,
+  etablissement: /^(\d{2}|2A|2B)\d{6}$/.test(u.get("etablissement") ?? "") ? u.get("etablissement")! : undefined,
   departement: u.get("dep") || undefined,
-  localSeulement: u.get("local") === "1",
+  localSeulement: u.get("local") === "1" && !!u.get("dep"),
   periode: choix(u.get("periode"), ["7j", "30j", "12m", "tout"] as const, q ? "tout" : "12m"),
   q,
   tri: choix(u.get("tri"), ["recent", "limite"] as const, "recent"),
   page: Math.max(1, Number(u.get("page")) || 1),
 };
 
-const [resultat, listeRisques, listeDeps, listeEnseignes] = await Promise.all([
+let [resultat, listeRisques, listeDeps, listeEnseignes] = await Promise.all([
   listeRappels(filtres),
   risques(),
   departements(),
   enseignes(),
 ]);
+
+// Recherche sans résultat : on tente une correction des fautes de frappe
+// (« sope » → « soupe ») et on montre directement ses résultats.
+let correction: string | null = null;
+if (resultat.total === 0 && q && !/^\d[\d\s]{7,}$/.test(q)) {
+  const corrigee = await corriger(q);
+  if (corrigee) {
+    const r = await listeRappels({ ...filtres, q: corrigee });
+    if (r.total > 0) {
+      correction = corrigee;
+      resultat = r;
+    }
+  }
+}
+const qAffiche = correction ?? q;
 const pages = Math.max(1, Math.ceil(resultat.total / TAILLE_PAGE));
 
 /** Adresse de la liste avec certains paramètres changés (null = retiré). */
@@ -53,17 +70,23 @@ const nomRisque = listeRisques.find((r) => r.slug === filtres.risque)?.nom;
 const nomDep = listeDeps.find((d) => d.code === filtres.departement)?.nom;
 const nomEnseigne = listeEnseignes.find((e) => e.slug === filtres.enseigne)?.nom ?? filtres.enseigne;
 const nomType = resultat.sousCategories.find((s) => s.cle === filtres.sousCategorie)?.nom;
-const actifs: [string, string][] = [];
-if (q) actifs.push([`« ${q} »`, avec({ q: null })]);
+// [texte, adresse sans ce filtre] ; adresse null = valeur par défaut, affichée
+// pour la clarté mais pas « retirable ».
+const actifs: [string, string | null][] = [];
+const statutDefaut = q ? "tous" : "en_cours";
+if (filtres.statut !== "tous") actifs.push([filtres.statut === "en_cours" ? "En cours" : "Clos", filtres.statut === statutDefaut ? null : avec({ statut: null })]);
+if (qAffiche) actifs.push([`« ${qAffiche} »`, avec({ q: null })]);
 if (filtres.categorie) actifs.push([nomCategorie(filtres.categorie), avec({ categorie: null, type: null })]);
 if (filtres.sousCategorie) actifs.push([nomSousCategorie(nomType ?? filtres.sousCategorie), avec({ type: null })]);
 if (filtres.risque) actifs.push([nomRisque ?? filtres.risque, avec({ risque: null })]);
 if (filtres.marque) actifs.push([`Marque : ${filtres.marque}`, avec({ marque: null })]);
 if (filtres.enseigne) actifs.push([`${nomEnseigne}`, avec({ enseigne: null })]);
+if (filtres.etablissement) actifs.push([`Établissement ${numeroAgrement(filtres.etablissement)}`, avec({ etablissement: null })]);
 if (filtres.departement) {
   actifs.push([`${nomDep ?? filtres.departement}${filtres.localSeulement ? ", rappels locaux" : ""}`, avec({ dep: null, local: null })]);
 }
-actifs.push([PERIODES[filtres.periode], avec({ periode: null })]);
+actifs.push([PERIODES[filtres.periode], filtres.periode === (q ? "tout" : "12m") ? null : avec({ periode: null })]);
+const nbChoisis = actifs.filter(([, href]) => href).length;
 
 // ------------------------------------------------------------ aucun résultat : élargir, chiffres à l'appui
 let suggestions: { texte: string; href: string; n: number }[] = [];
@@ -77,28 +100,40 @@ if (resultat.total === 0) {
   suggestions = pistes.map((p, i) => ({ texte: p.texte, href: avec(p.params), n: comptes[i]!.total })).filter((s) => s.n > 0);
 }
 
-const titre = q ? `${nombre(resultat.total)} ${resultat.total > 1 ? "rappels" : "rappel"} pour « ${q} »` : "Rappels";
+const titre = qAffiche ? `${nombre(resultat.total)} ${resultat.total > 1 ? "rappels" : "rappel"} pour « ${qAffiche} »` : "Rappels";
+// Risques du menu : ceux présents dans les résultats, avec leur nombre ; le risque choisi reste proposé.
+const risquesMenu = resultat.risques.length > 0 || !filtres.risque
+  ? resultat.risques
+  : [{ cle: filtres.risque, nom: nomRisque ?? filtres.risque, n: 0 }];
+const paramsFlux = new URLSearchParams([...u].filter(([k]) => ["categorie", "risque", "marque", "enseigne", "dep", "local", "etablissement"].includes(k)));
+const flux = `/flux.xml${paramsFlux.size > 0 ? `?${paramsFlux}` : ""}`;
 const sousTitre = q
   ? /^\d[\d\s]{7,}$/.test(q)
     ? "Recherche par code-barres, sur tous les rappels publiés depuis 2021."
     : "Classés du plus récent au plus ancien."
   : "Les rappels en cours d'abord. Indiquez où vous avez fait vos courses pour ne voir que ce qui vous concerne.";
 ---
-<Base titre={q ? `Recherche « ${q} »` : "Rappels"} rubrique="rappels" recherche={q}>
-  <div class="page-tete">
+<Base titre={q ? `Recherche « ${q} »` : "Rappels"} rubrique="rappels" recherche={q} noindex={!!q || filtres.page > 1 || u.size > 2} flux={q ? undefined : flux}>
+  <div class="page-tete" id="tete-rappels">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / Rappels</p>
       <h1>{titre}</h1>
-      <p class="sous">{sousTitre}</p>
+      {correction
+        ? <p class="sous correction" role="status">Aucun rappel pour « {q} ». Résultats pour « {correction} ».</p>
+        : <p class="sous">{sousTitre}</p>}
     </div>
   </div>
 
-  <div class="deux">
+  <div class="deux" id="zone-rappels" aria-busy="false">
     <aside class="rubrique filtres" aria-label="Filtres">
-      <details class="repli" open>
-        <summary>Filtres</summary>
+      <details class="repli" open id="repli-filtres">
+        <summary>Filtrer{nbChoisis > 0 && <span class="nb-filtres">{nbChoisis}</span>}</summary>
+        <script is:inline>
+          // Sur téléphone, les résultats d'abord : filtres repliés (ouverts sans JavaScript).
+          if (!matchMedia("(min-width: 1100px)").matches) document.getElementById("repli-filtres").open = false;
+        </script>
         <form method="get" action="/rappels" id="form-filtres">
-          {q && <input type="hidden" name="q" value={q} />}
+          {qAffiche && <input type="hidden" name="q" value={qAffiche} />}
           {filtres.marque && <input type="hidden" name="marque" value={filtres.marque} />}
           <fieldset>
             <legend>Statut</legend>
@@ -145,7 +180,7 @@ const sousTitre = q
             <label class="champ-f">Risque
               <select name="risque">
                 <option value="">Tous les risques</option>
-                {listeRisques.slice(0, 30).map((r) => <option value={r.slug} selected={r.slug === filtres.risque}>{r.nom}</option>)}
+                {risquesMenu.map((r) => <option value={r.cle} selected={r.cle === filtres.risque}>{r.nom} ({nombre(r.n)})</option>)}
               </select>
             </label>
             <label class="champ-f">Enseigne
@@ -169,7 +204,9 @@ const sousTitre = q
       <h2 id="t-res" class="sr">Résultats</h2>
       <div class="resultats-tete">
         <div class="puces-actives">
-          {actifs.map(([texte, href]) => <a class="puce-active" href={href} aria-label={`Retirer le filtre ${texte}`}>{texte} <span aria-hidden="true">×</span></a>)}
+          {actifs.map(([texte, href]) => href
+            ? <a class="puce-active" href={href} aria-label={`Retirer le filtre ${texte}`}>{texte} <span aria-hidden="true">×</span></a>
+            : <span class="puce-active defaut">{texte}</span>)}
         </div>
         <span class="compte num"><b>{nombre(resultat.total)}</b> {resultat.total > 1 ? "rappels" : "rappel"}</span>
         {resultat.total > 1 && (
@@ -188,12 +225,13 @@ const sousTitre = q
       {resultat.total > 0
         ? (
           <>
-            {resultat.rappels.map((r) => <LigneRappel rappel={r} />)}
+            <ListeRappels rappels={resultat.rappels} />
             <Pagination page={filtres.page} pages={pages} lien={(p) => {
               const params = new URLSearchParams(u);
               params.set("page", String(p));
               return `/rappels?${params}`;
             }} />
+            {!q && <p class="lien-flux"><a href={flux}>Suivre ces rappels avec un lecteur de flux (RSS)</a></p>}
           </>
         )
         : (
@@ -214,17 +252,74 @@ const sousTitre = q
 </Base>
 
 <script>
-  // Les filtres s'appliquent dès qu'on change une valeur ; sans JavaScript, le bouton « Appliquer » suffit.
-  const form = document.getElementById("form-filtres") as HTMLFormElement | null;
-  form?.addEventListener("change", (e) => {
+  // Filtres, tri, étiquettes et pages : sans JavaScript, chaque changement
+  // recharge la page (bouton « Appliquer ») ; avec, seuls l'en-tête et la zone
+  // des résultats sont remplacés, et l'adresse suit (retour arrière, partage).
+  const zoneId = "zone-rappels";
+  let enCours: AbortController | null = null;
+
+  async function charger(url: string, historique: boolean) {
+    const zone = document.getElementById(zoneId);
+    if (!zone) return void (location.href = url);
+    enCours?.abort();
+    enCours = new AbortController();
+    zone.setAttribute("aria-busy", "true");
+    try {
+      const rep = await fetch(url, { signal: enCours.signal, headers: { Accept: "text/html" } });
+      if (!rep.ok) throw new Error(String(rep.status));
+      const doc = new DOMParser().parseFromString(await rep.text(), "text/html");
+      const nouvelle = doc.getElementById(zoneId);
+      const tete = doc.getElementById("tete-rappels");
+      if (!nouvelle) throw new Error("zone absente");
+      // On garde les filtres ouverts ou repliés comme la personne les a laissés.
+      const ouvert = (document.getElementById("repli-filtres") as HTMLDetailsElement | null)?.open;
+      zone.replaceWith(nouvelle);
+      if (tete) document.getElementById("tete-rappels")?.replaceWith(tete);
+      const repli = document.getElementById("repli-filtres") as HTMLDetailsElement | null;
+      if (repli && ouvert !== undefined) repli.open = ouvert;
+      document.title = doc.title;
+      nouvelle.querySelector(".appliquer")?.setAttribute("hidden", "");
+      if (historique) history.pushState({ rappels: true }, "", url);
+      // Changement de page : retour en haut des résultats.
+      if (new URL(url, location.href).searchParams.has("page")) document.getElementById("t-res")?.parentElement?.scrollIntoView({ block: "start" });
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") location.href = url;
+    } finally {
+      document.getElementById(zoneId)?.setAttribute("aria-busy", "false");
+    }
+  }
+
+  const adresseDu = (form: HTMLFormElement) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of new FormData(form)) if (typeof v === "string" && v !== "") params.set(k, v);
+    return `/rappels${params.size ? `?${params}` : ""}`;
+  };
+
+  document.addEventListener("change", (e) => {
     const champ = e.target as HTMLInputElement | HTMLSelectElement;
+    const form = champ.form;
+    if (!form || !document.getElementById(zoneId)?.contains(form)) return;
     // Changer de catégorie ou de département remet à zéro ce qui en dépend.
     if (champ.name === "categorie") form.querySelectorAll<HTMLInputElement>("input[name=type]").forEach((r) => (r.checked = false));
     if (champ.name === "dep") form.querySelectorAll<HTMLInputElement>("input[name=local]").forEach((r) => (r.checked = false));
-    form.requestSubmit();
+    charger(adresseDu(form), true);
   });
-  form?.querySelector(".appliquer")?.setAttribute("hidden", "");
-  document.querySelector<HTMLSelectElement>("#f-tri")?.addEventListener("change", (e) => (e.target as HTMLSelectElement).form?.requestSubmit());
+  document.addEventListener("submit", (e) => {
+    const form = e.target as HTMLFormElement;
+    if (!document.getElementById(zoneId)?.contains(form)) return;
+    e.preventDefault();
+    charger(adresseDu(form), true);
+  });
+  document.addEventListener("click", (e) => {
+    const lien = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='/rappels']");
+    const ev = e as MouseEvent;
+    if (!lien || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) return;
+    if (!document.getElementById(zoneId)?.contains(lien) || lien.closest(".ligne, .lignes-liste")) return;
+    e.preventDefault();
+    charger(lien.getAttribute("href")!, true);
+  });
+  addEventListener("popstate", () => charger(location.pathname + location.search, false));
+  document.querySelector("#" + zoneId + " .appliquer")?.setAttribute("hidden", "");
 </script>
 
 <style is:global>
@@ -236,4 +331,7 @@ const sousTitre = q
   .suggestions a:hover { border-color: var(--main); background: var(--tint); }
   .suggestions b { color: var(--main); white-space: nowrap; }
   .filtres label:has(input[type="radio"]) { font-size: 13px; }
+  .correction { color: var(--encre); }
+  #zone-rappels[aria-busy="true"] .lignes { opacity: .55; transition: opacity .15s .1s; }
+  .correction a { color: var(--main); font-weight: 600; }
 </style>
