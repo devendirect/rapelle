@@ -1,5 +1,5 @@
 import { integer, pgEnum, pgTable, primaryKey, serial, text, varchar } from "drizzle-orm/pg-core";
-import { fiche } from "./fiche";
+import { fiche } from "./fiche.ts";
 
 // "generique" pour les valeurs comme "gms", "grossistes", "pharmacies",
 // "tous distributeurs" — ce ne sont pas des enseignes, mais on ne veut pas
@@ -32,6 +32,9 @@ export const ficheEnseigne = pgTable(
     enseigneId: integer("enseigne_id")
       .notNull()
       .references(() => enseigne.id),
+    // Points de vente précis cités pour cette enseigne ("e leclerc ares"),
+    // tels qu'écrits dans la source. Vide quand seule l'enseigne est nommée.
+    pointsDeVente: text("points_de_vente").array(),
   },
   (table) => [primaryKey({ columns: [table.ficheId, table.enseigneId] })],
 );

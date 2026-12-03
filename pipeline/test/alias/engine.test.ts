@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { normaliserValeur } from "../../src/alias/engine";
-import { tokeniserDistributeurs } from "../../src/alias/enseigne";
-import { tokeniserRisques } from "../../src/alias/risque";
+import { normaliserValeur } from "../../src/alias/engine.ts";
+import { tokeniserDistributeurs } from "../../src/alias/enseigne.ts";
+import { tokeniserRisques } from "../../src/alias/risque.ts";
 
 // Ces tests couvrent uniquement les fonctions pures (tokenisation,
 // normalisation). resoudreMarque/resoudreEnseignes/resoudreRisques et

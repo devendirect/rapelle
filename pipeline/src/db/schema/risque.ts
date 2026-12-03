@@ -1,5 +1,5 @@
 import { integer, pgTable, primaryKey, serial, text, varchar } from "drizzle-orm/pg-core";
-import { fiche } from "./fiche";
+import { fiche } from "./fiche.ts";
 
 export const risque = pgTable("risque", {
   id: serial("id").primaryKey(),

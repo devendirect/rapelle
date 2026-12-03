@@ -1,7 +1,7 @@
 import { desc } from "drizzle-orm";
 import { index, integer, pgEnum, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
-export const triageAxe = pgEnum("triage_axe", ["marque", "enseigne", "risque"]);
+export const triageAxe = pgEnum("triage_axe", ["marque", "enseigne", "risque", "zone"]);
 
 // File d'attente des valeurs brutes sans alias connu. Une valeur brute
 // inconnue ne crée jamais d'entité automatiquement (sinon : 6 182 pages

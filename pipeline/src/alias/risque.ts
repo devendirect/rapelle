@@ -1,4 +1,4 @@
-import { noterTriage, normaliserValeur, type MoteurAlias } from "./engine";
+import { noterTriage, normaliserValeur, type MoteurAlias } from "./engine.ts";
 
 // `risques_encourus` combine deux séparateurs — la virgule et la barre
 // verticale ("blessures|incendie", 111 occurrences) — et contient par

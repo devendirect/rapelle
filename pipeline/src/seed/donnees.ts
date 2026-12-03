@@ -21,25 +21,25 @@ export interface DefinitionRisque {
 export const RISQUES: readonly DefinitionRisque[] = [
   // -- Contaminants microbiologiques
   {
-    libelle: "Listeria monocytogenes",
+    libelle: "Listeria",
     slug: "listeria-monocytogenes",
     famille: "microbiologique",
     alias: ["listeria monocytogenes (agent responsable de la listériose)"],
   },
   {
-    libelle: "Salmonella",
+    libelle: "Salmonelle",
     slug: "salmonella",
     famille: "microbiologique",
     alias: ["salmonella spp (agent responsable de la salmonellose)"],
   },
   {
-    libelle: "Escherichia coli",
+    libelle: "E. coli",
     slug: "escherichia-coli",
     famille: "microbiologique",
     alias: ["escherichia coli shiga toxinogène (stec)", "escherichia coli"],
   },
   {
-    libelle: "Clostridium botulinum",
+    libelle: "Botulisme",
     slug: "clostridium-botulinum",
     famille: "microbiologique",
     alias: ["clostridium botulinum (agent responsable du botulisme)"],
@@ -51,7 +51,7 @@ export const RISQUES: readonly DefinitionRisque[] = [
     alias: ["clostridium perfringens"],
   },
   {
-    libelle: "Staphylococcus aureus",
+    libelle: "Staphylocoque doré",
     slug: "staphylococcus-aureus",
     famille: "microbiologique",
     alias: ["staphylococcus aureus (agent responsable d'intoxination staphylococcique)"],
@@ -65,7 +65,7 @@ export const RISQUES: readonly DefinitionRisque[] = [
     alias: ["vibrio vulnificus", "vibrio parahaemolyticus"],
   },
   {
-    libelle: "Brucella",
+    libelle: "Brucellose",
     slug: "brucella",
     famille: "microbiologique",
     alias: ["brucella spp (agent responsable de la brucellose)"],
@@ -79,7 +79,7 @@ export const RISQUES: readonly DefinitionRisque[] = [
   { libelle: "Pseudomonas", slug: "pseudomonas", famille: "microbiologique", alias: ["pseudomonas"] },
   { libelle: "Virus de l'hépatite E", slug: "hepatite-e", famille: "microbiologique", alias: ["virus de l'hépatite e"] },
   {
-    libelle: "Autre contaminant biologique",
+    libelle: "Moisissures et autres micro-organismes",
     slug: "autre-contaminant-biologique",
     famille: "microbiologique",
     alias: ["autres contaminants biologiques", "risque microbiologique"],
@@ -87,7 +87,7 @@ export const RISQUES: readonly DefinitionRisque[] = [
 
   // -- Contaminants chimiques
   {
-    libelle: "Autre contaminant chimique",
+    libelle: "Contaminant chimique",
     slug: "autre-contaminant-chimique",
     famille: "chimique",
     alias: ["autres contaminants chimiques", "risque chimique"],
@@ -137,7 +137,7 @@ export const RISQUES: readonly DefinitionRisque[] = [
     alias: ["résidus de médicaments vétérinaires"],
   },
   {
-    libelle: "Hydrocarbures aromatiques polycycliques",
+    libelle: "Hydrocarbures (HAP)",
     slug: "hap",
     famille: "chimique",
     alias: ["hydrocarbures aromatiques polycycliques"],
@@ -189,13 +189,13 @@ export const RISQUES: readonly DefinitionRisque[] = [
 
   // -- Corps étrangers
   {
-    libelle: "Corps étranger inerte",
+    libelle: "Corps étranger (verre, métal, plastique)",
     slug: "corps-etranger-inerte",
     famille: "corps-etranger",
     alias: ["inertes (verre, métal, plastique, papier, textile…)"],
   },
   {
-    libelle: "Corps étranger non inerte",
+    libelle: "Corps étranger (insecte, débris)",
     slug: "corps-etranger-non-inerte",
     famille: "corps-etranger",
     alias: ["non inertes (insectes larves etc)"],
@@ -220,7 +220,7 @@ export const RISQUES: readonly DefinitionRisque[] = [
   },
   { libelle: "Coincement", slug: "coincement", famille: "physique", alias: ["coincement"] },
   { libelle: "Noyade", slug: "noyade", famille: "physique", alias: ["noyade"] },
-  { libelle: "Dommages internes", slug: "dommages-internes", famille: "physique", alias: ["dommages internes"] },
+  { libelle: "Blessure interne en cas d'ingestion", slug: "dommages-internes", famille: "physique", alias: ["dommages internes"] },
   {
     libelle: "Dommage à la vue",
     slug: "dommage-vue",
@@ -245,7 +245,7 @@ export const RISQUES: readonly DefinitionRisque[] = [
     alias: ["défaut d'étanchéité (ex: micro fuites, thermoscellage défectueux) ou anomalies de conditionnement"],
   },
   {
-    libelle: "Modifications organoleptiques",
+    libelle: "Goût, odeur ou aspect anormal",
     slug: "modifications-organoleptiques",
     famille: "conformite",
     alias: ["modifications organoleptiques"],
@@ -285,38 +285,117 @@ export interface DefinitionEnseigne {
 // exister ici.
 export const ENSEIGNES: readonly DefinitionEnseigne[] = [
   { nom: "Carrefour", slug: "carrefour", type: "enseigne", alias: ["carrefour", "carrefour market", "carrefour city"] },
-  { nom: "E.Leclerc", slug: "leclerc", type: "enseigne", alias: ["leclerc", "e.leclerc", "e leclerc", "hyper leclerc"] },
+  // Galec : centrale d'achat du mouvement E.Leclerc, souvent citée seule.
+  { nom: "E.Leclerc", slug: "leclerc", type: "enseigne", alias: ["leclerc", "e.leclerc", "e leclerc", "hyper leclerc", "galec"] },
   { nom: "Intermarché", slug: "intermarche", type: "enseigne", alias: ["intermarche", "intermarché", "itm"] },
   { nom: "Auchan", slug: "auchan", type: "enseigne", alias: ["auchan"] },
   { nom: "Casino", slug: "casino", type: "enseigne", alias: ["casino", "distribution casino"] },
   { nom: "Cora", slug: "cora", type: "enseigne", alias: ["cora"] },
   { nom: "Monoprix", slug: "monoprix", type: "enseigne", alias: ["monoprix"] },
   { nom: "Netto", slug: "netto", type: "enseigne", alias: ["netto"] },
+  // Nom affiché « Magasins U » ; le slug historique est conservé.
   {
-    nom: "Système U",
+    nom: "Magasins U",
     slug: "systeme-u",
     type: "enseigne",
-    alias: ["système u", "systeme u", "super u", "magasins u", "hyper u", "u express"],
+    alias: [
+      "système u",
+      "systeme u",
+      "super u",
+      "magasins u",
+      "hyper u",
+      "u express",
+      "utile",
+      "marché u",
+      "u",
+      "u enseigne",
+      "cooperative u",
+      "coopérative u",
+    ],
   },
   { nom: "Franprix", slug: "franprix", type: "enseigne", alias: ["franprix"] },
   { nom: "Biocoop", slug: "biocoop", type: "enseigne", alias: ["biocoop"] },
   { nom: "Vival", slug: "vival", type: "enseigne", alias: ["vival"] },
-  { nom: "Metro", slug: "metro", type: "enseigne", alias: ["metro", "métro"] },
+  { nom: "Metro", slug: "metro", type: "enseigne", alias: ["metro", "métro", "metro france"] },
   { nom: "Aldi", slug: "aldi", type: "enseigne", alias: ["aldi"] },
   { nom: "Lidl", slug: "lidl", type: "enseigne", alias: ["lidl"] },
   { nom: "Grand Frais", slug: "grand-frais", type: "enseigne", alias: ["grand frais"] },
   { nom: "Picard", slug: "picard", type: "enseigne", alias: ["picard"] },
   // "match" et "fresh" sont volontairement des alias exacts uniquement :
   // trop courts et trop ambigus pour un rattachement par inclusion.
-  { nom: "Match", slug: "match", type: "enseigne", alias: ["match", "supermarché match"] },
+  { nom: "Match", slug: "match", type: "enseigne", alias: ["match", "supermarché match", "supermarchés match", "supermarches match"] },
   { nom: "Fresh", slug: "fresh", type: "enseigne", alias: ["fresh"] },
+
+  // Ajouts mesurés sur la file de triage (novembre 2026), du plus fréquent au
+  // moins fréquent. Les noms courts ou ambigus (« action », « relay »,
+  // « proxi », « spar », « g20 », « norma ») restent en alias exact.
+  { nom: "Naturalia", slug: "naturalia", type: "enseigne", alias: ["naturalia"] },
+  { nom: "Amazon", slug: "amazon", type: "enseigne", alias: ["amazon", "amazon.fr"] },
+  { nom: "Spar", slug: "spar", type: "enseigne", alias: ["spar"] },
+  { nom: "Promocash", slug: "promocash", type: "enseigne", alias: ["promocash"] },
+  { nom: "Proxi", slug: "proxi", type: "enseigne", alias: ["proxi"] },
+  {
+    nom: "Leader Price",
+    slug: "leader-price",
+    type: "enseigne",
+    alias: ["leader price", "leader price et réseaux de distribution de leader price"],
+  },
+  { nom: "Action", slug: "action", type: "enseigne", alias: ["action"] },
+  { nom: "Gifi", slug: "gifi", type: "enseigne", alias: ["gifi"] },
+  { nom: "Decathlon", slug: "decathlon", type: "enseigne", alias: ["decathlon"] },
+  { nom: "Relay", slug: "relay", type: "enseigne", alias: ["relay"] },
+  { nom: "G20", slug: "g20", type: "enseigne", alias: ["g20"] },
+  { nom: "JouéClub", slug: "joueclub", type: "enseigne", alias: ["joueclub", "jouéclub"] },
+  { nom: "Gamm Vert", slug: "gamm-vert", type: "enseigne", alias: ["gamm vert"] },
+  { nom: "Boulanger", slug: "boulanger", type: "enseigne", alias: ["boulanger"] },
+  { nom: "Norma", slug: "norma", type: "enseigne", alias: ["norma"] },
+  { nom: "Weldom", slug: "weldom", type: "enseigne", alias: ["weldom"] },
+  { nom: "B&M", slug: "b-et-m", type: "enseigne", alias: ["b&m", "b&m france"] },
+  { nom: "Stokomani", slug: "stokomani", type: "enseigne", alias: ["stokomani"] },
+  { nom: "Cultura", slug: "cultura", type: "enseigne", alias: ["cultura"] },
+  { nom: "Noz", slug: "noz", type: "enseigne", alias: ["noz", "magasins à enseigne noz"] },
+  { nom: "Temu", slug: "temu", type: "enseigne", alias: ["temu"] },
 
   // Valeurs génériques : ce ne sont pas des enseignes, mais elles portent une
   // information de canal de distribution qu'il ne faut ni perdre ni confondre.
   { nom: "Tous distributeurs", slug: "tous-distributeurs", type: "generique", alias: ["tous distributeurs", "toutes enseignes"] },
-  { nom: "Grande et moyenne surface", slug: "gms", type: "generique", alias: ["gms", "grandes et moyennes surfaces"] },
+  {
+    nom: "Grande et moyenne surface",
+    slug: "gms",
+    type: "generique",
+    alias: ["gms", "grandes et moyennes surfaces", "grande distribution", "gms rayon coupe", "hard discount"],
+  },
   { nom: "Grossistes", slug: "grossistes", type: "generique", alias: ["grossistes", "grossiste"] },
   { nom: "Pharmacies", slug: "pharmacies", type: "generique", alias: ["pharmacies", "pharmacie"] },
   { nom: "Détaillants", slug: "detaillants", type: "generique", alias: ["détaillants", "détaillant", "vente au détail"] },
-  { nom: "Vente en ligne", slug: "vente-en-ligne", type: "generique", alias: ["vente en ligne", "vente à distance", "internet"] },
+  { nom: "Vente en ligne", slug: "vente-en-ligne", type: "generique", alias: ["vente en ligne", "vente à distance", "internet", "site internet"] },
+  {
+    nom: "Restauration",
+    slug: "restauration",
+    type: "generique",
+    alias: ["restaurateurs", "restaurateurs.", "restauration", "restauration collective", "restaurants"],
+  },
+  {
+    nom: "Commerces spécialisés",
+    slug: "commerces-specialises",
+    type: "generique",
+    alias: [
+      "magasins jouets",
+      "puériculture",
+      "magasins bio",
+      "magasins spécialisés",
+      "magasins spécialisés bio",
+      "epicerie",
+      "épicerie",
+      "epiceries fines",
+      "boucherie",
+      "boucheries",
+      "superettes",
+      "autres petits commerces",
+      "independants",
+      "indépendants",
+      "cadeaux pour enfants",
+    ],
+  },
+  { nom: "Vente directe", slug: "vente-directe", type: "generique", alias: ["vente directe", "particuliers", "à la ferme", "vente à la ferme"] },
 ];
