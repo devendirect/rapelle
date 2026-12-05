@@ -18,7 +18,7 @@ const nom = nomCategorie(slug);
 const dominant = sous[0] && cat.n > 0 && sous[0].n / cat.n >= 0.8 ? sous[0] : null;
 const lienType = (s: string) => `/rappels?categorie=${slug}&type=${s}&periode=12m&statut=tous`;
 ---
-<Base titre={nom} rubrique="categories" description={`Rappels de produits : ${nom.toLowerCase()}. ${cat.enCours} rappels en cours sur 12 mois.`}>
+<Base titre={nom} rubrique="categories" ariane={[["Catégories", "/categories"], [nom]]} description={`Rappels de produits : ${nom.toLowerCase()}. ${cat.enCours} rappels en cours sur 12 mois.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/categories">Catégories</a> / {nom}</p>

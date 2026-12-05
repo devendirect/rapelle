@@ -15,8 +15,32 @@ const RACCOURCIS = [
   ["Produits laitiers", "/rappels?categorie=alimentation&type=lait-et-produits-laitiers"],
   ["Jouets", "/rappels?categorie=bebes-enfants-hors-alimentaire&type=jouets"],
 ] as const;
+
+// Données structurées du site, sur l'accueil seulement.
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": new URL("/#site", site).href,
+      name: "Rappelle",
+      url: site.href,
+      description: "Les rappels de produits en France, en clair : votre produit est-il concerné, que faire, quels risques.",
+      inLanguage: "fr-FR",
+      publisher: { "@id": new URL("/#organisation", site).href },
+    },
+    {
+      "@type": "Organization",
+      "@id": new URL("/#organisation", site).href,
+      name: "Rappelle",
+      url: site.href,
+      logo: new URL("/icon-512.png", site).href,
+    },
+  ],
+};
 ---
-<Base titre="Rappelle">
+<Base titre="Rappelle" jsonLd={jsonLd}>
   <section class="cherche">
     <div>
       <h1>Ce produit est-il rappelé&nbsp;?</h1>

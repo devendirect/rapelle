@@ -28,7 +28,7 @@ const barres = r.parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.
 // Risque rare : rien sur 12 mois, on montre l'historique depuis 2021.
 const rare = r.n === 0;
 ---
-<Base titre={r.nom} rubrique="risques" description={rare ? `${r.nom} : ${r.depuis2021} rappels de produits depuis 2021.` : `${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
+<Base titre={r.nom} rubrique="risques" ariane={[["Risques", "/risques"], [r.nom]]} description={rare ? `${r.nom} : ${r.depuis2021} rappels de produits depuis 2021.` : `${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/risques">Risques</a> / {r.nom}</p>

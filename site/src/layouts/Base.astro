@@ -6,6 +6,8 @@ import { derniereMiseAJour } from "../lib/requetes.ts";
 
 interface Props {
   titre: string;
+  /** Titre de l'onglet et des résultats de recherche, s'il doit différer du titre de la page. */
+  titrePage?: string | undefined;
   description?: string;
   rubrique?: "rappels" | "categories" | "risques" | "marques" | "enseignes" | "carte" | "pres" | "scanner" | "mes-produits" | undefined;
   recherche?: string | undefined;
@@ -17,10 +19,13 @@ interface Props {
   jsonLd?: Record<string, unknown> | undefined;
   /** Flux RSS des rappels de la page (/flux.xml?…). */
   flux?: string | undefined;
+  /** Fil d'Ariane, publié en données structurées (BreadcrumbList) ; le dernier élément est la page elle-même. */
+  ariane?: [nom: string, chemin?: string][] | undefined;
 }
 
 const {
   titre,
+  titrePage,
   description = "Les rappels de produits en France, en clair : votre produit est-il concerné, que faire, quels risques.",
   rubrique,
   recherche = "",
@@ -28,9 +33,22 @@ const {
   noindex = false,
   jsonLd,
   flux,
+  ariane,
 } = Astro.props;
-const titreComplet = titre === "Rappelle" ? "Rappelle — Les rappels produits, en clair" : `${titre} — Rappelle`;
+const titreComplet = titre === "Rappelle" ? "Rappelle — Les rappels produits, en clair" : `${titrePage ?? titre} — Rappelle`;
 const site = Astro.site ?? new URL("https://rappelle.fr");
+const filAriane = ariane && {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [["Accueil", "/"] as [string, string?], ...ariane].map(([nom, chemin], i) => ({
+    "@type": "ListItem",
+    position: i + 1,
+    name: nom,
+    ...(chemin ? { item: new URL(chemin, site).href } : {}),
+  })),
+};
+// « < » échappé : un texte de la source ne peut pas fermer la balise <script>.
+const enJson = (donnees: unknown) => JSON.stringify(donnees).replaceAll("<", "\\u003c");
 const canonique = new URL(Astro.url.pathname, site).href;
 const imagePartage = image ? new URL(image, site).href : new URL("/og.png", site).href;
 const miseAJour = await derniereMiseAJour();
@@ -82,7 +100,8 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
     <meta property="og:image" content={imagePartage} />
     <meta name="twitter:card" content={image ? "summary" : "summary_large_image"} />
     <meta name="theme-color" content="#0e4a57" />
-    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
+    {jsonLd && <script type="application/ld+json" set:html={enJson(jsonLd)} />}
+    {filAriane && <script type="application/ld+json" set:html={enJson(filAriane)} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>

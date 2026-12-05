@@ -29,7 +29,10 @@ export const GET: APIRoute = async ({ url, site }) => {
   };
   const [resultat, dico] = await Promise.all([listeRappels(filtres), dictionnaireAccents()]);
   const base = site ?? new URL("https://rappelle.fr");
-  const page = new URL(`/rappels?${u.toString()}`, base).href;
+  const requete = u.toString();
+  const page = new URL(`/rappels${requete ? `?${requete}` : ""}`, base).href;
+  // Adresse du flux construite sur le domaine public : derrière le proxy, url.href vaut http://localhost:…
+  const soiMeme = new URL(`/flux.xml${requete ? `?${requete}` : ""}`, base).href;
   const morceaux = [
     filtres.categorie && nomCategorie(filtres.categorie),
     filtres.marque && `marque ${filtres.marque}`,
@@ -65,7 +68,7 @@ export const GET: APIRoute = async ({ url, site }) => {
   <channel>
     <title>${xml(titre)}</title>
     <link>${xml(page)}</link>
-    <atom:link href="${xml(url.href)}" rel="self" type="application/rss+xml" />
+    <atom:link href="${xml(soiMeme)}" rel="self" type="application/rss+xml" />
     <description>Les derniers rappels de produits publiés par RappelConso, repris par Rappelle.</description>
     <language>fr</language>
 ${items}

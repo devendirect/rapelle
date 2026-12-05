@@ -20,7 +20,7 @@ const pct = (n: number) => (n * 100) / Math.max(1, c.n);
 const depChoisi = e.departements.find((d) => d.code === dep);
 const nomDep = depChoisi?.nom;
 ---
-<Base titre={e.nom} rubrique="enseignes" description={`Produits rappelés vendus chez ${e.nom} : ${c.n} rappels en 12 mois. Choisissez votre département pour voir vos magasins.`}>
+<Base titre={e.nom} rubrique="enseignes" ariane={[["Enseignes", "/enseignes"], [e.nom]]} description={`Produits rappelés vendus chez ${e.nom} : ${c.n} rappels en 12 mois. Choisissez votre département pour voir vos magasins.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/enseignes">Enseignes</a> / {e.nom}</p>

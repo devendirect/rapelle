@@ -216,20 +216,38 @@ const jsonLd = {
     ...(codes.length === 1 ? { gtin13: codes[0] } : {}),
     category: nomSousCategorie(f.sousCategorie),
   },
-  breadcrumb: {
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Accueil", item: "https://rappelle.fr/" },
-      { "@type": "ListItem", position: 2, name: nomCategorie(f.categorie), item: `https://rappelle.fr/rappels?categorie=${f.categorie}` },
-      { "@type": "ListItem", position: 3, name: titre },
-    ],
-  },
 };
+
+// Titre pour les moteurs : « Rappel : produit marque (mois année) ». Le libellé seul ne dit pas
+// qu'il s'agit d'un rappel et se répète d'une fiche à l'autre (« Merguez », « Filet de maquereau »).
+const marqueConnue = marque && marque !== "Sans marque" ? marque : "";
+const marqueTitre = marqueConnue && !libelleComplet.toLowerCase().includes(marqueConnue.toLowerCase()) ? marqueConnue : "";
+// Environ 68 caractères avant « — Rappelle ». La marque n'entre que s'il reste 24 caractères pour le produit ;
+// sans marque, la date complète (et non le mois) distingue mieux deux fiches du même produit.
+const place = (date: string, avecMarque: boolean) => 68 - "Rappel : ".length - ` (${date})`.length - (avecMarque ? marqueTitre.length + 1 : 0);
+const moisAnnee = dateLongue(f.publieLe).replace(/^\S+ /, "");
+const avecMarque = !!marqueTitre && place(moisAnnee, true) >= 24;
+const datePage = avecMarque ? moisAnnee : dateLongue(f.publieLe);
+const placeProduit = place(datePage, avecMarque);
+// « Rappel / retrait produits Elite » : pas de « Rappel : Rappel / retrait… ».
+const produitTitre = capitaliser(libelleComplet.replace(/^(rappels?|retraits?)(\s*(\/|et)\s*(rappels?|retraits?))?\s*(de\s+|des\s+|:\s*|-\s*)?/i, "")) || libelleComplet;
+const titrePage = `Rappel : ${couper(produitTitre, placeProduit)}${avecMarque ? ` ${marqueTitre}` : ""} (${datePage})`;
+// Description : le fait, le risque, puis le geste.
+const descriptionPage = couper(
+  [
+    `Rappel ${f.statut === "close" ? "clos" : "en cours"} : ${titre}${marqueConnue ? ` (${marqueConnue})` : ""}, publié le ${dateLongue(f.publieLe)}.`,
+    risques[0] ? `Risque : ${risques.map((x) => x.libelle.toLowerCase()).join(", ")}.` : "",
+    gestes.slice(0, 2).join(" "),
+  ]
+    .filter(Boolean)
+    .join(" "),
+  200,
+);
 ---
-<Base titre={titre} image={images[0]} jsonLd={jsonLd} description={`${titre} (${marque}) : rappel ${f.statut === "close" ? "clos" : "en cours"}. Votre produit est-il concerné, que faire, quels risques.`}>
+<Base titre={titre} titrePage={titrePage} image={images[0]} jsonLd={jsonLd} ariane={[[nomCategorie(f.categorie), `/categories/${f.categorie}`], [titre]]} description={descriptionPage}>
   <div class="titre">
     <div>
-      <p class="ariane"><a href="/">Accueil</a> / <a href={`/rappels?categorie=${f.categorie}`}>{nomCategorie(f.categorie)}</a> / {nomSousCategorie(f.sousCategorie)}</p>
+      <p class="ariane"><a href="/">Accueil</a> / <a href={`/categories/${f.categorie}`}>{nomCategorie(f.categorie)}</a> / {nomSousCategorie(f.sousCategorie)}</p>
       <h1>{titre}</h1>
       <p class="meta num">
         {f.marqueSlug ? <a href={`/marques/${f.marqueSlug}`}>{marque}</a> : marque}.

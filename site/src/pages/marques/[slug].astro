@@ -12,7 +12,7 @@ if (!m) return new Response(null, { status: 404 });
 const anneeEnCours = String(new Date().getFullYear());
 const barres = m.parAnnee.map((a) => ({ cle: a.annee, libelle: `${a.annee} (${a.n})`, n: a.n }));
 ---
-<Base titre={m.nom} rubrique="marques" description={`${m.nom} : ${m.n} rappels de produits depuis ${m.depuis ?? 2021}, dont ${m.enCours} en cours.`}>
+<Base titre={m.nom} rubrique="marques" ariane={[["Marques", "/marques"], [m.nom]]} description={`${m.nom} : ${m.n} rappels de produits depuis ${m.depuis ?? 2021}, dont ${m.enCours} en cours.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href={`/marques?lettre=${m.nom.normalize("NFD").charAt(0).toUpperCase()}`}>Marques</a> / {m.nom}</p>

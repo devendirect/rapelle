@@ -14,7 +14,7 @@ const numero = numeroAgrement(e.agrement);
 const nom = e.nom ? nomEtablissement(e.nom) : `Établissement ${numero}`;
 const lieu = [e.commune, e.departementNom ? `${e.departementNom} (${e.departement})` : e.departement].filter(Boolean).join(", ");
 ---
-<Base titre={nom} description={`${nom}${lieu ? `, ${lieu}` : ""} : ${e.n} rappels de produits préparés ou conditionnés dans cet établissement (${numero}).`}>
+<Base titre={nom} ariane={[[nom]]} description={`${nom}${lieu ? `, ${lieu}` : ""} : ${e.n} rappels de produits préparés ou conditionnés dans cet établissement (${numero}).`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / Établissement</p>
