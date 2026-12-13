@@ -12,6 +12,9 @@ const envSchema = z.object({
     .string()
     .url()
     .default("https://www.data.gouv.fr/api/1/datasets/r/7b212733-7f5b-4ff3-b5b2-c7fea20f9cb1"),
+  // IndexNow : clé servie par le site à /<clé>.txt. Vide (poste local) : aucun envoi.
+  INDEXNOW_KEY: z.string().trim().default(""),
+  SITE_URL: z.string().url().default("https://rappelle.fr"),
 });
 
 export type Env = z.infer<typeof envSchema>;

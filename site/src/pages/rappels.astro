@@ -114,7 +114,7 @@ const sousTitre = q
     : "Classés du plus récent au plus ancien."
   : "Les rappels en cours d'abord. Indiquez où vous avez fait vos courses pour ne voir que ce qui vous concerne.";
 ---
-<Base titre={q ? `Recherche « ${q} »` : "Rappels"} rubrique="rappels" recherche={q} noindex={!!q || filtres.page > 1 || u.size > 2} flux={q ? undefined : flux}>
+<Base titre={q ? `Recherche « ${q} »` : "Rappels"} description={`${nombre(resultat.statuts.en_cours)} rappels de produits en cours en France, publiés ces 12 derniers mois et repris chaque jour de RappelConso. Filtrez par département, catégorie, risque ou enseigne.`} rubrique="rappels" recherche={q} noindex={!!q || filtres.page > 1 || u.size > 2} flux={q ? undefined : flux}>
   <div class="page-tete" id="tete-rappels">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / Rappels</p>

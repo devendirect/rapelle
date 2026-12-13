@@ -62,6 +62,10 @@ aucune enseigne : tout part en file de triage. Le seed est idempotent.
 Le socket Unix est préféré au TCP partout où il est disponible : pas de pile
 réseau à traverser, et les droits d'accès relèvent du système de fichiers.
 
+`INDEXNOW_KEY` (production seulement) : la clé servie par le site à `/<clé>.txt` (voir `site/public/`). Elle fait
+signaler à IndexNow (Bing, Yandex, Seznam…) les fiches nouvelles ou modifiées à la fin de chaque ingestion
+(`src/indexnow/`). Un échec de l'envoi n'interrompt jamais l'ingestion.
+
 ## Développement
 
 ```bash

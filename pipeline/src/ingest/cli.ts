@@ -1,5 +1,6 @@
 import { chargerFichierEnv, loadEnv } from "../config/env.ts";
 import { creerDb, creerPool } from "../db/client.ts";
+import { signalerIndexNow } from "../indexnow/envoyer.ts";
 import { executerIngestion } from "./run.ts";
 
 // Point d'entrée invoqué par rappelconso-pipeline.service (systemd). Le
@@ -18,6 +19,8 @@ async function main(): Promise<void> {
       `disparues: ${r.nbDisparues}, réapparues: ${r.nbReapparues}, redérivées: ${r.nbRederivees}, ` +
       `closes à échéance: ${r.nbCloses}, erreurs: ${r.nbErreurs}`,
   );
+
+  await signalerIndexNow(db, r.runId, env.INDEXNOW_KEY, env.SITE_URL);
 }
 
 main()

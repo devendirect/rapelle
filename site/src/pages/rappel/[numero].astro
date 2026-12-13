@@ -234,6 +234,19 @@ const placeProduit = place(datePage, avecMarque);
 // « Rappel / retrait produits Elite » : pas de « Rappel : Rappel / retrait… ».
 const produitTitre = capitaliser(libelleComplet.replace(/^(rappels?|retraits?)(\s*(\/|et)\s*(rappels?|retraits?))?\s*(de\s+|des\s+|:\s*|-\s*)?/i, "")) || libelleComplet;
 const titrePage = `Rappel : ${couper(produitTitre, placeProduit)}${avecMarque ? ` ${marqueTitre}` : ""} (${datePage})`;
+// Phrase de réponse en tête de fiche : qui, quoi, quand, pourquoi, où, que faire. Une phrase
+// complète et datée, que les moteurs et les assistants peuvent reprendre telle quelle.
+const marqueResume = marque && marque !== "Sans marque" && marque !== "Marque non précisée" ? marque : "";
+const emballageResume = f.conditionnements ? sansCapitales(f.conditionnements.replace(/\s*¤\s*/g, ", ")).replace(/[\s.;,]+$/, "") : "";
+// « sans », « NA », « non précisé » : rien à dire sur l'emballage.
+const emballageVide = /^(sans|aucun|na|n\/a|non (précisé|renseigné|communiqué)|-|\/)?$/i.test(emballageResume.trim());
+const emballage = !emballageVide && emballageResume.length <= 60 ? emballageResume.charAt(0).toLowerCase() + emballageResume.slice(1) : "";
+const risquesResume = risques.filter((x) => x.slug !== "autre-risque").map((x) => x.libelle.toLowerCase());
+const pourquoi = risquesResume.length > 0
+  ? ` pour un risque ${/^[aeiouyhéèê]/i.test(risquesResume[0]!) ? "d'" : "de "}${risquesResume.join(", ")}`
+  : f.motif ? `, motif : ${couper(motifLisible(f.motif).replace(/\s*\(.*$/, ""), 90).replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase())}` : "";
+const zoneVente = ou !== "Non précisé" ? ou : "";
+const consigneResume = [...gestes.slice(0, 2), ...(compense.length > 0 ? [`${capitaliser(compense.join(" ou "))} possible.`] : [])].join(" ");
 // Description : le fait, le risque, puis le geste.
 const descriptionPage = couper(
   [
@@ -251,10 +264,13 @@ const descriptionPage = couper(
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href={`/categories/${f.categorie}`}>{nomCategorie(f.categorie)}</a> / {nomSousCategorie(f.sousCategorie)}</p>
       <h1>{titre}</h1>
-      <p class="meta num">
-        {f.marqueSlug ? <a href={`/marques/${f.marqueSlug}`}>{marque}</a> : marque}.
-        {risques[0] && <> {risques.map((x) => x.libelle).join(", ")}.</>}
-        {" "}Fiche <span style="white-space:nowrap">{f.numero}</span>, publiée le {dateLongue(f.publieLe)}.
+      <p class="meta resume">
+        Le {dateLongue(f.publieLe)},{" "}
+        {marqueResume ? (f.marqueSlug ? <a href={`/marques/${f.marqueSlug}`}>{marqueResume}</a> : marqueResume) : "l'entreprise"}
+        {" "}a rappelé «&nbsp;{titre}&nbsp;»{emballage && ` (${emballage})`}{pourquoi}{pourquoi.endsWith("…") ? "" : "."}
+        {zoneVente && ` Zone de vente : ${zoneVente}.`}
+        {consigneResume && ` ${consigneResume}`}
+        {" "}<span class="num" style="white-space:nowrap">Fiche {f.numero}.</span>
       </p>
     </div>
     <div class:list={["etat", etat.classe]} role="status">
@@ -746,6 +762,7 @@ const descriptionPage = couper(
   @media (min-width: 1100px) { .titre { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; } }
   .titre h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; font-stretch: 78%; letter-spacing: -.01em; text-wrap: balance; }
   .titre .meta { margin: 4px 0 0; color: var(--texte); }
+  .titre .resume { max-width: 78ch; line-height: 1.45; }
   .etat { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; background: var(--brique-fond); border: 1px solid var(--brique-filet); border-radius: 12px; padding: 10px 16px; max-width: 520px; }
   .etat svg { grid-row: span 2; width: 24px; height: 24px; color: var(--brique); }
   .etat strong { color: var(--brique-texte); font-size: 17px; }
