@@ -1,0 +1,50 @@
+---
+// Emplacement publicitaire AdSense (voir maquettes/publicite.html). La place est
+// réservée à la bonne taille dès le chargement, pour que la page ne saute pas,
+// et l'annonce est toujours marquée « Annonce ». Rien ne s'affiche tant que
+// l'identifiant d'éditeur et celui du bloc ne sont pas renseignés dans .env.
+import { ADSENSE_CLIENT, ADSENSE_SLOTS, annonceActive, type Emplacement } from "../lib/config.ts";
+
+interface Props {
+  emplacement: Emplacement;
+}
+const { emplacement } = Astro.props;
+const slot = ADSENSE_SLOTS[emplacement];
+---
+{annonceActive(emplacement) && (
+  <aside class:list={["annonce", `annonce-${emplacement}`]} aria-label="Annonce">
+    <p class="annonce-mention">Annonce</p>
+    <ins class="adsbygoogle" data-ad-client={ADSENSE_CLIENT} data-ad-slot={slot}></ins>
+  </aside>
+)}
+
+<script>
+  // Remplit chaque emplacement visible une seule fois. Un emplacement caché à cette
+  // taille d'écran (colonne absente sur mobile) n'est pas demandé à Google.
+  const w = window as unknown as { adsbygoogle?: object[] };
+  for (const ins of document.querySelectorAll<HTMLElement>(".annonce ins.adsbygoogle:not([data-adsbygoogle-status])")) {
+    if (ins.offsetWidth === 0) continue;
+    (w.adsbygoogle = w.adsbygoogle || []).push({});
+  }
+</script>
+
+<style is:global>
+  .annonce { display: grid; justify-items: center; align-content: start; gap: 4px; }
+  .annonce-mention { margin: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--second); }
+  .annonce ins.adsbygoogle { display: inline-block; width: 300px; height: 250px; background: var(--fond); }
+  /* Google n'a aucune annonce à servir : on retire l'emplacement, mention comprise. */
+  .annonce:has(ins[data-ad-status="unfilled"]) { display: none !important; }
+
+  /* Fiche, colonne de gauche sous le produit : ordinateur seulement (la colonne n'existe pas en dessous). */
+  .annonce-fiche-cote { display: none; }
+  @media (min-width: 1100px) { .annonce-fiche-cote { display: grid; } }
+
+  /* Fiche, après « Si vous en avez consommé » : rectangle sur mobile, bannière quand la place le permet. */
+  @media (min-width: 800px) { .annonce-fiche-fin ins.adsbygoogle { width: 728px; height: 90px; } }
+  @media (min-width: 1100px) { .annonce-fiche-fin ins.adsbygoogle { width: 468px; height: 60px; } }
+  @media (min-width: 1280px) { .annonce-fiche-fin ins.adsbygoogle { width: 728px; height: 90px; } }
+
+  /* Listes, sous les filtres : ordinateur seulement (sur mobile, les filtres sont au-dessus des résultats). */
+  .annonce-liste { display: none; }
+  @media (min-width: 1100px) { .annonce-liste { display: grid; } .annonce-liste ins.adsbygoogle { width: 250px; height: 250px; } }
+</style>

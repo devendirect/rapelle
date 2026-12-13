@@ -1,4 +1,5 @@
 ---
+import Annonce from "../components/Annonce.astro";
 import IconeCategorie from "../components/IconeCategorie.astro";
 import ListeRappels from "../components/ListeRappels.astro";
 import Tendance from "../components/Tendance.astro";
@@ -98,6 +99,7 @@ const jsonLd = {
         </ul>
         <p class="note">Rappels alimentaires des 30 derniers jours. La courbe montre les 12 dernières périodes de 30 jours ; le point, celle-ci.</p>
       </section>
+      <Annonce emplacement="accueil" />
     </div>
   </div>
 </Base>

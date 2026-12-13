@@ -5,6 +5,16 @@ const lire = (cle: string): string => (import.meta.env?.[cle] ?? process.env[cle
 
 /** Identifiant d'éditeur AdSense, de la forme « ca-pub-1234567890123456 ». */
 export const ADSENSE_CLIENT = lire("ADSENSE_CLIENT");
+/** Blocs d'annonces AdSense (identifiant « data-ad-slot »), un par emplacement : voir maquettes/publicite.html. */
+export const ADSENSE_SLOTS = {
+  "fiche-cote": lire("ADSENSE_SLOT_FICHE_COTE"),
+  "fiche-fin": lire("ADSENSE_SLOT_FICHE_FIN"),
+  accueil: lire("ADSENSE_SLOT_ACCUEIL"),
+  liste: lire("ADSENSE_SLOT_LISTE"),
+};
+export type Emplacement = keyof typeof ADSENSE_SLOTS;
+/** L'emplacement affichera une annonce (éditeur et bloc renseignés). */
+export const annonceActive = (e: Emplacement): boolean => ADSENSE_CLIENT !== "" && ADSENSE_SLOTS[e] !== "";
 /** Identifiant de mesure Google Analytics 4, de la forme « G-XXXXXXXXXX ». */
 export const GA_ID = lire("GA_ID");
 /** Page de don (Ko-fi, Tipeee, PayPal…). */

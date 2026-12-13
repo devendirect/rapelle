@@ -1,4 +1,5 @@
 ---
+import Annonce from "../components/Annonce.astro";
 import ListeRappels from "../components/ListeRappels.astro";
 import Pagination from "../components/Pagination.astro";
 import Base from "../layouts/Base.astro";
@@ -125,6 +126,7 @@ const sousTitre = q
   </div>
 
   <div class="deux" id="zone-rappels" aria-busy="false">
+    <div class="col-filtres">
     <aside class="rubrique filtres" aria-label="Filtres">
       <details class="repli" open id="repli-filtres">
         <summary>Filtrer{nbChoisis > 0 && <span class="nb-filtres">{nbChoisis}</span>}</summary>
@@ -199,6 +201,8 @@ const sousTitre = q
         </form>
       </details>
     </aside>
+    <Annonce emplacement="liste" />
+    </div>
 
     <section class="rubrique lignes" aria-labelledby="t-res">
       <h2 id="t-res" class="sr">Résultats</h2>
@@ -273,6 +277,9 @@ const sousTitre = q
       if (!nouvelle) throw new Error("zone absente");
       // On garde les filtres ouverts ou repliés comme la personne les a laissés.
       const ouvert = (document.getElementById("repli-filtres") as HTMLDetailsElement | null)?.open;
+      // L'annonce sous les filtres reste en place : on ne la recharge pas à chaque filtre.
+      const annonce = zone.querySelector(".annonce");
+      if (annonce) nouvelle.querySelector(".annonce")?.replaceWith(annonce);
       zone.replaceWith(nouvelle);
       if (tete) document.getElementById("tete-rappels")?.replaceWith(tete);
       const repli = document.getElementById("repli-filtres") as HTMLDetailsElement | null;
@@ -323,6 +330,7 @@ const sousTitre = q
 </script>
 
 <style is:global>
+  .col-filtres { display: grid; gap: 12px; align-content: start; }
   .vide { display: grid; gap: 10px; padding: 18px 4px 6px; max-width: 64ch; }
   .vide h3 { margin: 0; font-size: 20px; }
   .vide p { margin: 0; }
