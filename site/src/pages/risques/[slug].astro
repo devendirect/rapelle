@@ -39,7 +39,7 @@ const rare = r.n === 0;
       <input type="hidden" name="risque" value={slug} />
       <label for="dep-r">Où avez-vous acheté&nbsp;?</label>
       <div>
-        <select id="dep-r" name="dep" onchange="this.form.requestSubmit()">
+        <select id="dep-r" name="dep" data-envoi-auto>
           <option value="">Choisir un département</option>
           {deps.map((d) => <option value={d.code}>{d.nom} ({d.code})</option>)}
         </select>

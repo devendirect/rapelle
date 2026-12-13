@@ -55,7 +55,7 @@ const nomDep = depChoisi?.nom;
         <h2 id="t-dep">{dep ? `Rappels locaux en ${nomDep ?? dep}` : "Derniers rappels locaux"}</h2>
         <form method="get" class="dep">
           <label for="dep">Votre département</label>
-          <select id="dep" name="dep" onchange="this.form.requestSubmit()">
+          <select id="dep" name="dep" data-envoi-auto>
             <option value="">Choisir un département</option>
             {e.departements.map((d) => {
               const total = d.locaux + d.regionaux;

@@ -14,7 +14,7 @@ const { src, categorie } = Astro.props;
 const url = src ? urlVignette(src) : null;
 ---
 {url
-  ? <img class="vignette" src={url} alt="" width="56" height="56" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'" />
+  ? <img class="vignette" src={url} alt="" width="56" height="56" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-cacher-si-erreur />
   : (
     <span class="vignette vide" aria-hidden="true">
       <IconeCategorie slug={categorie ?? "autres"} taille={26} />

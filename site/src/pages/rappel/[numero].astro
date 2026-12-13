@@ -196,8 +196,8 @@ const expliques = risques.filter((x) => EN_CLAIR[x.slug] && x.slug !== "autre-ri
 const clairs = expliques.map((x) => ({ ...x, ...EN_CLAIR[x.slug]! }));
 const attentions = [...new Set(clairs.map((c) => c.attention).filter((a): a is string => !!a))];
 const images = f.images ?? [];
-// Photo servie par Rappelle en WebP (lib/vignettes.ts) ; si la miniature échoue, la photo d'origine.
-const SECOURS_PHOTO = "this.onerror=null;this.src=this.dataset.origine";
+// Photo servie par Rappelle en WebP (lib/vignettes.ts) ; si la miniature échoue, la photo
+// d'origine (data-origine, géré par le script de Base.astro).
 // Open Food Facts (information collaborative) : photo de secours et nom courant du produit.
 const off = donnees.produitsOff;
 const photoOff = images[0] ? null : (off.find((p) => p.image) ?? null);
@@ -293,11 +293,11 @@ const descriptionPage = couper(
     <section class="rubrique produit-rail" aria-labelledby="r0">
       <h2 id="r0">{vehicule ? "Le véhicule rappelé" : "Le produit rappelé"}</h2>
       {images[0]
-        ? <a href={images[0]} class="photo-lien" title="Agrandir la photo"><img class="photo" src={urlVignette(images[0], "grande")} data-origine={images[0]} onerror={SECOURS_PHOTO} alt={`Photo publiée avec la fiche officielle : ${titre}`} loading="eager" fetchpriority="high" referrerpolicy="no-referrer" /></a>
+        ? <a href={images[0]} class="photo-lien" title="Agrandir la photo"><img class="photo" src={urlVignette(images[0], "grande")} data-origine={images[0]} alt={`Photo publiée avec la fiche officielle : ${titre}`} loading="eager" fetchpriority="high" referrerpolicy="no-referrer" /></a>
         : photoOff
           ? (
             <figure class="photo-off">
-              <img class="photo" src={urlVignette(photoOff.image ?? "", "grande")} data-origine={photoOff.image} onerror={SECOURS_PHOTO} alt={`Photo du produit (Open Food Facts) : ${photoOff.nom ?? titre}`} loading="eager" referrerpolicy="no-referrer" />
+              <img class="photo" src={urlVignette(photoOff.image ?? "", "grande")} data-origine={photoOff.image} alt={`Photo du produit (Open Food Facts) : ${photoOff.nom ?? titre}`} loading="eager" referrerpolicy="no-referrer" />
               <figcaption>Pas de photo sur la fiche officielle. Photo : <a href={`https://fr.openfoodfacts.org/produit/${photoOff.code}`} rel="external">Open Food Facts</a> (CC BY-SA)</figcaption>
             </figure>
           )
@@ -410,7 +410,7 @@ const descriptionPage = couper(
       <h2 id="r1"><span class="rang">1</span>Suis-je concerné&nbsp;?</h2>
       {(images[0] ?? photoOff?.image) && (
         <a class="photo-concerne" href={images[0] ?? photoOff!.image} title="Agrandir la photo">
-          <img src={urlVignette(images[0] ?? photoOff!.image ?? "", "grande")} data-origine={images[0] ?? photoOff!.image} onerror={SECOURS_PHOTO} alt="" loading="eager" referrerpolicy="no-referrer" />
+          <img src={urlVignette(images[0] ?? photoOff!.image ?? "", "grande")} data-origine={images[0] ?? photoOff!.image} alt="" loading="eager" referrerpolicy="no-referrer" />
           <span>Ressemble-t-il à votre produit&nbsp;? Vérifiez ensuite les repères ci-dessous.</span>
         </a>
       )}

@@ -105,6 +105,20 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
     {filAriane && <script type="application/ld+json" set:html={enJson(filAriane)} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {/* Remplace les attributs onerror / onchange, interdits par la politique de contenu (middleware.ts).
+        Dans le <head> : l'erreur d'une image peut arriver avant les autres scripts. */}
+    <script is:inline>
+      document.addEventListener("error", function (e) {
+        var img = e.target;
+        if (!(img instanceof HTMLImageElement)) return;
+        if (img.dataset.origine && img.src !== img.dataset.origine) img.src = img.dataset.origine;
+        else if (img.hasAttribute("data-cacher-si-erreur")) img.style.visibility = "hidden";
+      }, true);
+      document.addEventListener("change", function (e) {
+        var champ = e.target;
+        if (champ instanceof HTMLSelectElement && champ.hasAttribute("data-envoi-auto") && champ.form) champ.form.requestSubmit();
+      });
+    </script>
     {GOOGLE_ACTIF && (
       <Fragment>
         {/* Consentement : tout est refusé par défaut, ni cookie publicitaire ni cookie de mesure sans accord.
