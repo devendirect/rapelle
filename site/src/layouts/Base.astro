@@ -3,7 +3,7 @@ import "@fontsource-variable/archivo/wdth.css";
 import "../styles/global.css";
 import { dateLongue, heure } from "../lib/format.ts";
 import { derniereMiseAJour } from "../lib/requetes.ts";
-import { ADSENSE_CLIENT, BANDEAU_MAISON, DON_URL, GA_ID, GOOGLE_ACTIF } from "../lib/config.ts";
+import { ADSENSE_CLIENT, BANDEAU_MAISON, DON_URL, GA_ID, GOOGLE_ACTIF, MATOMO_ACTIF, MATOMO_SITE_ID, MATOMO_URL } from "../lib/config.ts";
 
 interface Props {
   titre: string;
@@ -119,6 +119,22 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
         if (champ instanceof HTMLSelectElement && champ.hasAttribute("data-envoi-auto") && champ.form) champ.form.requestSubmit();
       });
     </script>
+    {MATOMO_ACTIF && (
+      /* Matomo, sans cookie ni identifiant gardé d'une visite à l'autre : mesure d'audience exemptée de
+         consentement (CNIL), chargée pour tout le monde. L'anonymisation de l'adresse IP se règle dans Matomo. */
+      <script is:inline define:vars={{ matomo: MATOMO_URL, site: MATOMO_SITE_ID }}>
+        var _paq = (window._paq = window._paq || []);
+        _paq.push(["disableCookies"]);
+        _paq.push(["trackPageView"]);
+        _paq.push(["enableLinkTracking"]);
+        _paq.push(["setTrackerUrl", matomo + "matomo.php"]);
+        _paq.push(["setSiteId", site]);
+        var m = document.createElement("script");
+        m.async = true;
+        m.src = matomo + "matomo.js";
+        document.head.appendChild(m);
+      </script>
+    )}
     {GOOGLE_ACTIF && (
       <Fragment>
         {/* Consentement : tout est refusé par défaut, ni cookie publicitaire ni cookie de mesure sans accord.

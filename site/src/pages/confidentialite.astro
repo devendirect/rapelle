@@ -10,6 +10,10 @@ import PageInfo from "../components/PageInfo.astro";
       Le site est gratuit et financé par la publicité et les dons. La publicité (Google AdSense) et la mesure
       d'audience (Google Analytics) ne déposent de cookie qu'avec votre accord, demandé à votre première visite.
     </li>
+    <li>
+      Rappelle compte aussi ses visites avec son propre outil, Matomo, sans cookie et sans pouvoir vous reconnaître
+      d'une visite à l'autre.
+    </li>
     <li>Rappelle ne vend aucune donnée.</li>
   </ul>
 
@@ -41,6 +45,15 @@ import PageInfo from "../components/PageInfo.astro";
     Rappelle ne voit pas qui vous êtes : il reçoit seulement de Google des chiffres d'ensemble (nombre de visites,
     pages les plus lues, recettes publicitaires). Les publicités sont choisies par Google, pas par Rappelle ; une
     annonce ne vaut pas recommandation.
+  </p>
+
+  <h2>Statistiques de visite de Rappelle</h2>
+  <p>
+    Pour savoir quelles pages servent et d'où viennent les visiteurs, Rappelle utilise <b>Matomo</b>, un logiciel libre
+    installé sur le même serveur que le site (voir l'hébergeur dans les <a href="/mentions-legales">mentions légales</a>). Il ne dépose aucun cookie et ne garde aucun identifiant qui
+    permettrait de vous reconnaître d'une visite à l'autre ou d'un site à l'autre. Votre adresse IP est raccourcie
+    avant d'être enregistrée. Les statistiques servent seulement à Rappelle, ne sont transmises à personne et sont
+    conservées 13 mois au plus. Cette mesure suit les conditions de la CNIL pour les outils dispensés de consentement.
   </p>
 
   <h2>Ce qui reste sur votre appareil</h2>
@@ -90,6 +103,7 @@ import PageInfo from "../components/PageInfo.astro";
   <h2>En bref</h2>
   <p>Pas de compte. Ce que vous suivez reste sur votre appareil.</p>
   <p>Publicité et mesure d'audience de Google seulement si vous acceptez.</p>
+  <p>Statistiques de Rappelle (Matomo) sans cookie, adresse IP raccourcie.</p>
   <p><button type="button" class="lien-cookies" data-gerer-cookies>Gérer les cookies</button></p>
   </Fragment>
 </PageInfo>

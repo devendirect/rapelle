@@ -1,4 +1,5 @@
 import { defineMiddleware } from "astro:middleware";
+import { signalerRobotIA } from "./lib/robots-ia.ts";
 
 // En-têtes de sécurité, sur toutes les réponses du serveur Node (pages, 404, flux, API).
 // Les fichiers statiques servis directement par nginx (dist/client) ne passent pas ici.
@@ -45,7 +46,8 @@ function nouveauNonce(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
 }
 
-export const onRequest = defineMiddleware(async (_contexte, suivant) => {
+export const onRequest = defineMiddleware(async (contexte, suivant) => {
+  const debut = performance.now();
   const reponse = await suivant();
   const enTetes = new Headers(reponse.headers);
   for (const [nom, valeur] of Object.entries(EN_TETES)) if (!enTetes.has(nom)) enTetes.set(nom, valeur);
@@ -55,11 +57,15 @@ export const onRequest = defineMiddleware(async (_contexte, suivant) => {
   if ((enTetes.get("Content-Type") ?? "").includes("text/html") && reponse.body) {
     const nonce = nouveauNonce();
     const html = await reponse.text();
-    corps = html.replace(/<script(?=[\s>])(?![^>]*\snonce=)/g, `<script nonce="${nonce}"`);
+    const page = html.replace(/<script(?=[\s>])(?![^>]*\snonce=)/g, `<script nonce="${nonce}"`);
+    corps = page;
     enTetes.set("Content-Security-Policy", csp(nonce));
     enTetes.delete("Content-Length");
-  } else if (!enTetes.has("Content-Security-Policy")) {
-    enTetes.set("Content-Security-Policy", csp(nouveauNonce()));
+    signalerRobotIA(contexte.request, reponse.status, "text/html", Buffer.byteLength(page), performance.now() - debut);
+  } else {
+    if (!enTetes.has("Content-Security-Policy")) enTetes.set("Content-Security-Policy", csp(nouveauNonce()));
+    const taille = Number(enTetes.get("Content-Length"));
+    signalerRobotIA(contexte.request, reponse.status, enTetes.get("Content-Type") ?? "", Number.isFinite(taille) && taille > 0 ? taille : null, performance.now() - debut);
   }
   return new Response(corps, { status: reponse.status, statusText: reponse.statusText, headers: enTetes });
 });

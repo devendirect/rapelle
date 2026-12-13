@@ -17,6 +17,14 @@ export type Emplacement = keyof typeof ADSENSE_SLOTS;
 export const annonceActive = (e: Emplacement): boolean => ADSENSE_CLIENT !== "" && ADSENSE_SLOTS[e] !== "";
 /** Identifiant de mesure Google Analytics 4, de la forme « G-XXXXXXXXXX ». */
 export const GA_ID = lire("GA_ID");
+/**
+ * Matomo (mesure d'audience sans cookie, réglée pour l'exemption de consentement de la CNIL) :
+ * adresse de l'instance, avec la barre finale (« https://stats.example.com/ »), et numéro du site.
+ */
+const matomoUrl = lire("MATOMO_URL");
+export const MATOMO_URL = matomoUrl && !matomoUrl.endsWith("/") ? `${matomoUrl}/` : matomoUrl;
+export const MATOMO_SITE_ID = lire("MATOMO_SITE_ID");
+export const MATOMO_ACTIF = MATOMO_URL !== "" && /^\d+$/.test(MATOMO_SITE_ID);
 /** Page de don (Ko-fi, Tipeee, PayPal…). */
 export const DON_URL = lire("DON_URL");
 

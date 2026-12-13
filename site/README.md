@@ -31,6 +31,7 @@ Seule `DATABASE_URL` est obligatoire. Sans les autres, le site ne charge aucun s
 |---|---|
 | `DATABASE_URL` | Base PostgreSQL du pipeline. En production, un rôle en lecture seule suffit |
 | `GA_ID` | Google Analytics 4 (`G-…`) ; vide : pas de mesure d'audience |
+| `MATOMO_URL`, `MATOMO_SITE_ID` | Matomo (`https://stats.…/` et numéro du site) : mesure sans cookie, hors bandeau, et passages des assistants d'IA envoyés par le serveur (Matomo 5.7+) |
 | `CONSENTEMENT` | `maison` (défaut : bandeau de Rappelle, Analytics seul) ou `google` (bandeau d'AdSense, une fois publié) |
 | `ADSENSE_CLIENT` | Éditeur AdSense (`ca-pub-…`) ; sert aussi `/ads.txt` |
 | `ADSENSE_SLOT_FICHE_COTE`, `ADSENSE_SLOT_FICHE_FIN`, `ADSENSE_SLOT_ACCUEIL`, `ADSENSE_SLOT_LISTE` | Blocs d'annonces ; un emplacement vide n'affiche rien |
