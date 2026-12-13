@@ -33,8 +33,7 @@ docs/       Documentation produit
 ```
 
 Le pipeline écrit, le site lit : aucune autre dépendance entre les deux.
-Le détail est dans [`pipeline/README.md`](pipeline/README.md) (dont l'analyse technique
-[`pipeline/ANALYSE.md`](pipeline/ANALYSE.md)) et [`site/README.md`](site/README.md).
+Le détail est dans [`pipeline/README.md`](pipeline/README.md) et [`site/README.md`](site/README.md).
 
 ## Démarrage
 
