@@ -1,37 +1,48 @@
 # Site Rappelle
 
-Site Astro en rendu serveur (adaptateur Node). Chaque page lit la base PostgreSQL du
-pipeline (`../pipeline`) : recherche, filtres combinés et décomptes se font en SQL.
+Site [Astro](https://astro.build) en rendu serveur (adaptateur Node). Chaque page lit la base PostgreSQL remplie par
+le [pipeline](../pipeline) : recherche, filtres combinés et décomptes se font en SQL. Le site ne fait que lire.
 
 ## Prérequis
 
 - Node.js ≥ 23.6
-- La base du pipeline, remplie (`cd ../pipeline && npm run seed && npm run ingest`)
+- La base du pipeline, remplie : `cd ../pipeline && npm run seed && npm run referentiels && npm run ingest`
 
 ## Installation et développement
 
 ```bash
 npm install
-echo "DATABASE_URL=postgres://user:pass@localhost:5435/rappelle_database" > .env
+echo "DATABASE_URL=postgres://user:pass@localhost:5432/rappelle" > .env
 npm run dev        # http://localhost:4321
 npm run check      # vérification des types (astro check)
 npm run build      # construit dist/
-npm start          # lance dist/server/entry.mjs (DATABASE_URL dans l'environnement)
+npm start          # lance dist/server/entry.mjs (variables dans l'environnement)
 ```
 
-Le scanner a besoin de la caméra, que les navigateurs n'ouvrent qu'en HTTPS (ou sur `localhost`) :
-pour l'essayer sur un téléphone avant la mise en ligne, passer par le débogage à distance de Chrome
-(redirection de port vers `localhost`) ou servir le site en HTTPS sur le réseau local.
+Le scanner a besoin de la caméra, que les navigateurs n'ouvrent qu'en HTTPS (ou sur `localhost`) : pour l'essayer
+sur un téléphone en développement, passer par le débogage à distance de Chrome (redirection de port vers
+`localhost`) ou servir le site en HTTPS sur le réseau local.
 
-Les miniatures des photos sont générées à la première demande et gardées dans
-`.cache/vignettes` (à changer avec `VIGNETTES_DIR`) : en production, ce dossier doit
-être accessible en écriture par le service.
+## Variables d'environnement
 
-En production, le site ne devrait lire la base qu'avec un rôle PostgreSQL en lecture seule.
+Seule `DATABASE_URL` est obligatoire. Sans les autres, le site ne charge aucun service tiers.
+
+| Variable | Rôle |
+|---|---|
+| `DATABASE_URL` | Base PostgreSQL du pipeline. En production, un rôle en lecture seule suffit |
+| `GA_ID` | Google Analytics 4 (`G-…`) ; vide : pas de mesure d'audience |
+| `CONSENTEMENT` | `maison` (défaut : bandeau de Rappelle, Analytics seul) ou `google` (bandeau d'AdSense, une fois publié) |
+| `ADSENSE_CLIENT` | Éditeur AdSense (`ca-pub-…`) ; sert aussi `/ads.txt` |
+| `ADSENSE_SLOT_FICHE_COTE`, `ADSENSE_SLOT_FICHE_FIN`, `ADSENSE_SLOT_ACCUEIL`, `ADSENSE_SLOT_LISTE` | Blocs d'annonces ; un emplacement vide n'affiche rien |
+| `DON_URL` | Page de don ; vide : pas de bouton « Soutenir Rappelle » |
+| `VIGNETTES_DIR` | Dossier des miniatures (défaut `.cache/vignettes`), accessible en écriture en production |
 
 ## Organisation
 
 ```
+src/middleware.ts          en-têtes de sécurité, politique de contenu stricte (un nonce par page)
+src/layouts/Base.astro     gabarit commun : en-tête, pied de page, bandeau de consentement
+src/lib/config.ts          lecture des variables d'environnement
 src/lib/db.ts              connexion (pg), dates « AAAA-MM-JJ » gardées en texte
 src/lib/requetes.ts        toutes les lectures, en SQL paramétré (schéma : ../pipeline/src/db/schema)
 src/lib/reperes.ts         « Suis-je concerné ? » : produits → repères à comparer avec l'emballage
@@ -42,28 +53,31 @@ src/lib/historique.ts      « ce qui a changé » entre deux versions d'une fich
 src/lib/ligne.ts           ce qu'une ligne de liste affiche (seulement les exceptions : lieu limité, statut clos)
 src/lib/series.ts          regroupement des rappels d'une même marque publiés le même jour
 src/lib/accents.ts         accents rétablis dans les noms de produits, d'après les formes accentuées des fiches
-src/lib/vignettes.ts       miniatures WebP des photos officielles et Open Food Facts (/vignettes, /vignettes/off)
-src/pages/                 accueil, /rappels (liste, recherche), /rappel/[numero], catégories, risques, marques, enseignes,
-                           à propos, mentions légales, 404, sitemap.xml, robots.txt,
-                           /vignettes/[id].webp (miniatures des photos officielles),
-                           /carte (départements, MapLibre), /etablissements/[id] (marque de salubrité),
-                           /scanner et /mes-produits (code-barres), /flux.xml (flux RSS filtrables), /api/codes
+src/lib/vignettes.ts       photos officielles et Open Food Facts en WebP : miniature 112 px ou grande (fiche)
 src/lib/client/            code exécuté dans le navigateur : lecture des codes-barres (BarcodeDetector, ou
                            ZXing en WebAssembly sur iPhone), « Mes produits » gardés dans le navigateur
-scripts/carte-departements.mjs  génère public/carte/departements.geojson (contours IGN/Etalab, outre-mer en encarts)
-src/styles/global.css      système visuel (piste « Notice ») ; couleurs pétrole et ambre
+src/components/            lignes de liste, vignettes, icônes, emplacements publicitaires (Annonce.astro)…
+src/pages/                 voir ci-dessous
+src/styles/global.css      système visuel ; couleurs pétrole et ambre
+scripts/carte-departements.mjs  génère public/carte/departements.geojson (contours Etalab, outre-mer en encarts)
+scripts/images-marque.mjs       génère les icônes PNG du logo à partir du symbole SVG
 ```
+
+Pages :
+
+- `/`, `/rappels` (liste, recherche, filtres sans rechargement), `/rappel/[numero]` (fiche)
+- `/categories`, `/risques`, `/marques`, `/enseignes` et leurs pages de détail, `/etablissements/[id]` (marque de salubrité)
+- `/carte`, `/pres-de-chez-moi`, `/scanner`, `/mes-produits`
+- `/que-faire`, `/a-propos`, `/confidentialite`, `/mentions-legales`, 404
+- `/flux.xml` (RSS filtrable), `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/ads.txt`, `/api/codes`
+- `/vignettes/[id].webp` et `/vignettes/off/…` (photos réduites, `?taille=grande` pour la fiche)
 
 Le numéro de fiche passe dans l'adresse avec `_` à la place de `/` : `sr/03006/26` → `/rappel/sr_03006_26`.
 
-## Variables d'environnement
+## Règles à respecter
 
-| Variable | Rôle |
-|---|---|
-| `DATABASE_URL` | base PostgreSQL du pipeline (obligatoire) |
-| `GA_ID` | Google Analytics 4 (`G-…`) ; vide : pas de mesure d'audience |
-| `DON_URL` | page de don ; vide : pas de bouton « Soutenir Rappelle » |
-| `ADSENSE_CLIENT` | éditeur AdSense (`ca-pub-…`) ; sert aussi `/ads.txt` |
-| `ADSENSE_SLOT_FICHE_COTE`, `ADSENSE_SLOT_FICHE_FIN`, `ADSENSE_SLOT_ACCUEIL`, `ADSENSE_SLOT_LISTE` | blocs d'annonces ; un emplacement vide n'affiche rien |
-| `CONSENTEMENT` | `maison` (défaut : bandeau de Rappelle, Analytics seul) ou `google` (bandeau AdSense, une fois publié) |
-| `VIGNETTES_DIR` | dossier des miniatures (défaut `.cache/vignettes`) |
+- **Pas d'attribut `onclick`, `onerror`… dans le HTML** : la politique de contenu les bloque. Utiliser un
+  `<script>` (voir le script commun de `Base.astro`, attributs `data-origine`, `data-cacher-si-erreur`, `data-envoi-auto`).
+- **Aucun service tiers sans consentement** : Google Analytics ne se charge qu'après accord ; les polices et la carte
+  sont servies par le site.
+- **Nouvelle page publique** : l'ajouter à `src/pages/sitemap.xml.ts` et à `src/pages/llms.txt.ts`.
