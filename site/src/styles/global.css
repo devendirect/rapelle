@@ -112,6 +112,13 @@ footer.pied .col a { text-decoration: none; }
 footer.pied .col a:hover { text-decoration: underline; }
 footer.pied .rss { display: inline-flex; align-items: center; gap: 6px; }
 footer.pied .rss svg { color: var(--ocre); }
+.lien-cookies { padding: 0; border: 0; background: none; font: inherit; color: var(--main); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+footer.pied .lien-cookies { color: var(--texte); text-decoration: none; }
+footer.pied .lien-cookies:hover { text-decoration: underline; }
+footer.pied .don { display: grid; justify-items: start; gap: 6px; margin-top: 14px; }
+footer.pied .don a { padding: 8px 14px; border-radius: 999px; background: var(--ambre); color: var(--sur-ambre); font-weight: 700; text-decoration: none; }
+footer.pied .don a:hover { background: var(--ambre-2); }
+footer.pied .don span { font-size: 13px; }
 footer.pied .source { border-top: 1px solid var(--filet); }
 footer.pied .source .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; padding-top: 14px; padding-bottom: 18px; font-size: 13px; }
 footer.pied .source p { max-width: 90ch; }

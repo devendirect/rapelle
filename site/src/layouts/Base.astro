@@ -3,6 +3,7 @@ import "@fontsource-variable/archivo/wdth.css";
 import "../styles/global.css";
 import { dateLongue, heure } from "../lib/format.ts";
 import { derniereMiseAJour } from "../lib/requetes.ts";
+import { ADSENSE_CLIENT, DON_URL, GA_ID, GOOGLE_ACTIF } from "../lib/config.ts";
 
 interface Props {
   titre: string;
@@ -104,6 +105,29 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
     {filAriane && <script type="application/ld+json" set:html={enJson(filAriane)} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {GOOGLE_ACTIF && (
+      <Fragment>
+        {/* Consentement : tout est refusé par défaut. Le bandeau de Google (« Confidentialité et messages »,
+            réglé dans AdSense) met à jour ces choix ; sans accord, ni cookie publicitaire ni cookie de mesure. */}
+        <script is:inline define:vars={{ ga: GA_ID }}>
+          window.dataLayer = window.dataLayer || [];
+          window.gtag = function () { window.dataLayer.push(arguments); };
+          window.gtag("consent", "default", {
+            ad_storage: "denied",
+            ad_user_data: "denied",
+            ad_personalization: "denied",
+            analytics_storage: "denied",
+            wait_for_update: 500,
+          });
+          window.gtag("set", "ads_data_redaction", true);
+          window.gtag("js", new Date());
+          if (ga) window.gtag("config", ga);
+        </script>
+        {GA_ID && <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`}></script>}
+        {ADSENSE_CLIENT && <meta name="google-adsense-account" content={ADSENSE_CLIENT} />}
+        {ADSENSE_CLIENT && <script is:inline async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(ADSENSE_CLIENT)}`} crossorigin="anonymous"></script>}
+      </Fragment>
+    )}
   </head>
   <body>
     <div class="ecran">
@@ -161,6 +185,7 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
             <b>Rappelle</b>
           </a>
           <p>Les rappels de produits en France, en clair&nbsp;: votre produit est-il concerné, que faire, quels risques.</p>
+          {DON_URL && <p class="don"><a href={DON_URL} rel="external">Soutenir Rappelle</a><span>Le site est gratuit&nbsp;; un don aide à payer le serveur.</span></p>}
           {miseAJour && <p class:list={["a-jour", { ancien: !recent }]}><i aria-hidden="true"></i>{recent ? "Données à jour" : "Dernière mise à jour"}&nbsp;: {dateLongue(miseAJour)}, {heure(miseAJour)}</p>}
         </div>
         <nav class="col" aria-labelledby="pied-explorer">
@@ -182,6 +207,7 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
             <li><a href="/a-propos">À propos</a></li>
             <li><a href="/confidentialite">Confidentialité</a></li>
             <li><a href="/mentions-legales">Mentions légales</a></li>
+            {GOOGLE_ACTIF && <li><button type="button" class="lien-cookies" data-gerer-cookies>Gérer les cookies</button></li>}
             <li><a href="https://rappel.conso.gouv.fr" rel="external">RappelConso, le site officiel</a></li>
           </ul>
         </nav>
@@ -200,6 +226,16 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
       <a href="/pres-de-chez-moi" aria-current={courant("pres")}><Fragment set:html={icone("pres")} />Près de moi</a>
       <a href="/mes-produits" aria-current={courant("mes-produits")}><Fragment set:html={icone("mes-produits")} />Mes produits</a>
     </nav>
+    <script>
+      // « Gérer les cookies » : rouvre le bandeau de consentement de Google pour changer ses choix.
+      for (const bouton of document.querySelectorAll("[data-gerer-cookies]"))
+        bouton.addEventListener("click", () => {
+          const w = window as unknown as { googlefc?: { callbackQueue?: (() => void)[]; showRevocationMessage?: () => void } };
+          w.googlefc ??= {};
+          w.googlefc.callbackQueue ??= [];
+          w.googlefc.callbackQueue.push(() => w.googlefc?.showRevocationMessage?.());
+        });
+    </script>
     <script>
       // Menus déroulants : un clic ailleurs ou la touche Échap les referme.
       const deroulants = [...document.querySelectorAll<HTMLDetailsElement>("details.deroulant")];

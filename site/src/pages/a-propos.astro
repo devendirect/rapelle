@@ -1,5 +1,6 @@
 ---
 import PageInfo from "../components/PageInfo.astro";
+import { DON_URL } from "../lib/config.ts";
 import { ligne } from "../lib/db.ts";
 import { dateLongue, heure, nombre } from "../lib/format.ts";
 import { derniereMiseAJour } from "../lib/requetes.ts";
@@ -33,6 +34,13 @@ const [maj, total] = await Promise.all([
   <p>
     Rappelle n'a aucun lien avec l'administration, ni avec les marques et les enseignes citées, qui ne l'ont ni
     approuvé ni financé. Leurs noms servent seulement à dire quel produit est rappelé et où il a été vendu.
+  </p>
+  <h2>Comment le site est financé</h2>
+  <p>
+    Rappelle est gratuit, sans compte. Il est financé par la publicité, diffusée par Google, et par les dons de ses
+    visiteurs. Les annonces n'ont aucun effet sur les rappels : aucune marque ne peut payer pour qu'un rappel soit
+    retiré ou déplacé.
+    {DON_URL && <>{" "}Si le site vous rend service, vous pouvez <a href={DON_URL} rel="external">soutenir Rappelle par un don</a>.</>}
   </p>
   <h2>Ses limites</h2>
   <p>
