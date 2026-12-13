@@ -3,7 +3,7 @@ import "@fontsource-variable/archivo/wdth.css";
 import "../styles/global.css";
 import { dateLongue, heure } from "../lib/format.ts";
 import { derniereMiseAJour } from "../lib/requetes.ts";
-import { ADSENSE_CLIENT, DON_URL, GA_ID, GOOGLE_ACTIF } from "../lib/config.ts";
+import { ADSENSE_CLIENT, BANDEAU_MAISON, DON_URL, GA_ID, GOOGLE_ACTIF } from "../lib/config.ts";
 
 interface Props {
   titre: string;
@@ -107,9 +107,10 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     {GOOGLE_ACTIF && (
       <Fragment>
-        {/* Consentement : tout est refusé par défaut. Le bandeau de Google (« Confidentialité et messages »,
-            réglé dans AdSense) met à jour ces choix ; sans accord, ni cookie publicitaire ni cookie de mesure. */}
-        <script is:inline define:vars={{ ga: GA_ID }}>
+        {/* Consentement : tout est refusé par défaut, ni cookie publicitaire ni cookie de mesure sans accord.
+            Bandeau maison : Google Analytics n'est même pas chargé tant que la personne n'a pas accepté.
+            Bandeau de Google (« Confidentialité et messages », réglé dans AdSense) : il met à jour ces choix lui-même. */}
+        <script is:inline define:vars={{ ga: GA_ID, maison: BANDEAU_MAISON }}>
           window.dataLayer = window.dataLayer || [];
           window.gtag = function () { window.dataLayer.push(arguments); };
           window.gtag("consent", "default", {
@@ -122,8 +123,29 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
           window.gtag("set", "ads_data_redaction", true);
           window.gtag("js", new Date());
           if (ga) window.gtag("config", ga);
+          window.chargerAnalytics = function () {
+            if (!ga || document.getElementById("gtag-js")) return;
+            var s = document.createElement("script");
+            s.id = "gtag-js";
+            s.async = true;
+            s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(ga);
+            document.head.appendChild(s);
+          };
+          if (!maison) window.chargerAnalytics();
+          else {
+            // Choix gardé 6 mois sur l'appareil, puis redemandé.
+            try {
+              var choix = JSON.parse(localStorage.getItem("rappelle.consentement") || "null");
+              if (choix && Date.now() - choix.le < 182 * 86400000) {
+                window.consentementMaison = choix;
+                if (choix.mesure) {
+                  window.gtag("consent", "update", { analytics_storage: "granted" });
+                  window.chargerAnalytics();
+                }
+              }
+            } catch (e) {}
+          }
         </script>
-        {GA_ID && <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`}></script>}
         {ADSENSE_CLIENT && <meta name="google-adsense-account" content={ADSENSE_CLIENT} />}
         {ADSENSE_CLIENT && <script is:inline async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(ADSENSE_CLIENT)}`} crossorigin="anonymous"></script>}
       </Fragment>
@@ -219,6 +241,19 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
         </div>
       </div>
     </footer>
+    {BANDEAU_MAISON && (
+      <section class="bandeau-cookies" id="bandeau-cookies" aria-labelledby="bc-titre" hidden>
+        <h2 id="bc-titre">Mesure d'audience</h2>
+        <p>
+          Avec votre accord, Rappelle utilise Google Analytics (cookies) pour compter les visites et savoir quelles pages
+          sont utiles. Le site fonctionne de la même façon si vous refusez. <a href="/confidentialite">En savoir plus</a>
+        </p>
+        <div class="bc-boutons">
+          <button type="button" class="btn contour" data-choix="non">Refuser</button>
+          <button type="button" class="btn contour" data-choix="oui">Accepter</button>
+        </div>
+      </section>
+    )}
     <nav class="barre-bas" aria-label="Navigation principale (raccourcis)">
       <a href="/" aria-current={accueil ? "page" : undefined}><Fragment set:html={icone("accueil")} />Accueil</a>
       <a href="/rappels" aria-current={courant("rappels")}><Fragment set:html={icone("rappels")} />Rappels</a>
@@ -227,10 +262,53 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
       <a href="/mes-produits" aria-current={courant("mes-produits")}><Fragment set:html={icone("mes-produits")} />Mes produits</a>
     </nav>
     <script>
-      // « Gérer les cookies » : rouvre le bandeau de consentement de Google pour changer ses choix.
+      // Consentement. Bandeau maison (Google Analytics seul) tant qu'AdSense n'est pas en place ;
+      // sinon, « Gérer les cookies » rouvre le bandeau de Google.
+      type Choix = { mesure: boolean; le: number };
+      const w = window as unknown as {
+        gtag?: (...args: unknown[]) => void;
+        chargerAnalytics?: () => void;
+        consentementMaison?: Choix;
+        googlefc?: { callbackQueue?: (() => void)[]; showRevocationMessage?: () => void };
+      };
+      const bandeau = document.getElementById("bandeau-cookies");
+
+      // Retire les cookies de Google Analytics (_ga, _ga_…) après un refus.
+      function effacerCookiesMesure() {
+        const domaines = ["", location.hostname, "." + location.hostname.replace(/^www\./, "")];
+        for (const nom of document.cookie.split(";").map((c) => c.split("=")[0]!.trim()).filter((n) => n === "_ga" || n.startsWith("_ga_")))
+          for (const d of domaines) document.cookie = `${nom}=; Max-Age=0; path=/${d ? `; domain=${d}` : ""}`;
+      }
+
+      if (bandeau) {
+        if (!w.consentementMaison) bandeau.hidden = false;
+        for (const bouton of bandeau.querySelectorAll<HTMLButtonElement>("[data-choix]"))
+          bouton.addEventListener("click", () => {
+            const mesure = bouton.dataset["choix"] === "oui";
+            const choix: Choix = { mesure, le: Date.now() };
+            try {
+              localStorage.setItem("rappelle.consentement", JSON.stringify(choix));
+            } catch {}
+            const avant = w.consentementMaison?.mesure ?? false;
+            w.consentementMaison = choix;
+            if (mesure) {
+              w.gtag?.("consent", "update", { analytics_storage: "granted" });
+              w.chargerAnalytics?.();
+            } else if (avant) {
+              w.gtag?.("consent", "update", { analytics_storage: "denied" });
+              effacerCookiesMesure();
+            }
+            bandeau.hidden = true;
+          });
+      }
+
       for (const bouton of document.querySelectorAll("[data-gerer-cookies]"))
         bouton.addEventListener("click", () => {
-          const w = window as unknown as { googlefc?: { callbackQueue?: (() => void)[]; showRevocationMessage?: () => void } };
+          if (bandeau) {
+            bandeau.hidden = false;
+            bandeau.querySelector<HTMLButtonElement>("[data-choix]")?.focus();
+            return;
+          }
           w.googlefc ??= {};
           w.googlefc.callbackQueue ??= [];
           w.googlefc.callbackQueue.push(() => w.googlefc?.showRevocationMessage?.());

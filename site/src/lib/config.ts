@@ -22,3 +22,12 @@ export const DON_URL = lire("DON_URL");
 
 /** Google est chargé (publicité ou mesure d'audience) : il faut le bandeau de consentement et le lien pour le rouvrir. */
 export const GOOGLE_ACTIF = ADSENSE_CLIENT !== "" || GA_ID !== "";
+/**
+ * Qui demande le consentement :
+ * - « maison » (par défaut) : le bandeau de Rappelle, pour Google Analytics seul, en attendant AdSense ;
+ * - « google » : le bandeau « Confidentialité et messages » d'AdSense, une fois le site accepté et le message
+ *   publié. Il couvre alors la publicité et la mesure d'audience, et le bandeau maison disparaît.
+ */
+export const CONSENTEMENT: "maison" | "google" = lire("CONSENTEMENT") === "google" ? "google" : "maison";
+/** Le bandeau maison s'affiche (mesure d'audience configurée, bandeau de Google pas encore en place). */
+export const BANDEAU_MAISON = GA_ID !== "" && CONSENTEMENT === "maison";

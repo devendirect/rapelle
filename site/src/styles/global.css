@@ -112,6 +112,13 @@ footer.pied .col a { text-decoration: none; }
 footer.pied .col a:hover { text-decoration: underline; }
 footer.pied .rss { display: inline-flex; align-items: center; gap: 6px; }
 footer.pied .rss svg { color: var(--ocre); }
+/* Bandeau de consentement maison (Google Analytics) : discret, en bas, au-dessus de la barre mobile. Refuser et Accepter ont le même poids. */
+.bandeau-cookies { position: fixed; z-index: 40; left: 12px; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom)); max-width: 460px; padding: 14px 16px; border-radius: 12px; background: var(--papier); border: 1px solid var(--filet); box-shadow: 0 10px 30px -12px rgba(20, 38, 43, .45); font-size: 14px; }
+.bandeau-cookies[hidden] { display: none; }
+.bandeau-cookies h2 { margin: 0 0 4px; font-size: 16px; color: var(--encre); }
+.bandeau-cookies p { margin: 0 0 12px; line-height: 1.45; }
+.bc-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (min-width: 900px) { .bandeau-cookies { left: auto; right: 20px; bottom: 20px; } }
 .lien-cookies { padding: 0; border: 0; background: none; font: inherit; color: var(--main); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
 footer.pied .lien-cookies { color: var(--texte); text-decoration: none; }
 footer.pied .lien-cookies:hover { text-decoration: underline; }

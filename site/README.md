@@ -51,10 +51,19 @@ src/pages/                 accueil, /rappels (liste, recherche), /rappel/[numero
 src/lib/client/            code exécuté dans le navigateur : lecture des codes-barres (BarcodeDetector, ou
                            ZXing en WebAssembly sur iPhone), « Mes produits » gardés dans le navigateur
 scripts/carte-departements.mjs  génère public/carte/departements.geojson (contours IGN/Etalab, outre-mer en encarts)
-src/styles/global.css      système visuel (piste « Notice ») ; couleur principale provisoire : prune
+src/styles/global.css      système visuel (piste « Notice ») ; couleurs pétrole et ambre
 ```
 
 Le numéro de fiche passe dans l'adresse avec `_` à la place de `/` : `sr/03006/26` → `/rappel/sr_03006_26`.
 
-Les mentions légales (`src/pages/mentions-legales.astro`) contiennent deux champs à compléter avant la mise en ligne :
-l'éditeur et l'hébergeur.
+## Variables d'environnement
+
+| Variable | Rôle |
+|---|---|
+| `DATABASE_URL` | base PostgreSQL du pipeline (obligatoire) |
+| `GA_ID` | Google Analytics 4 (`G-…`) ; vide : pas de mesure d'audience |
+| `DON_URL` | page de don ; vide : pas de bouton « Soutenir Rappelle » |
+| `ADSENSE_CLIENT` | éditeur AdSense (`ca-pub-…`) ; sert aussi `/ads.txt` |
+| `ADSENSE_SLOT_FICHE_COTE`, `ADSENSE_SLOT_FICHE_FIN`, `ADSENSE_SLOT_ACCUEIL`, `ADSENSE_SLOT_LISTE` | blocs d'annonces ; un emplacement vide n'affiche rien |
+| `CONSENTEMENT` | `maison` (défaut : bandeau de Rappelle, Analytics seul) ou `google` (bandeau AdSense, une fois publié) |
+| `VIGNETTES_DIR` | dossier des miniatures (défaut `.cache/vignettes`) |
