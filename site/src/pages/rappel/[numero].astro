@@ -504,6 +504,7 @@ const descriptionPage = couper(
         ? <a class="btn plein num" href={tel.lien}>Contact de la fiche : {tel.affiche}</a>
         : <p class="sans-contact">La fiche ne donne pas de numéro de contact. {vehicule ? "Adressez-vous à un concessionnaire." : "Adressez-vous au magasin."}</p>}
       <a class="lien-affichette" href={f.lienAffichette}>Affichette officielle (PDF)</a>
+      <a class="lien-guide" href="/que-faire">Plus de ticket, magasin qui refuse ? Que faire avec un produit rappelé</a>
     </section>
 
     <section class="rubrique mange" aria-labelledby="r3">
@@ -878,6 +879,7 @@ const descriptionPage = couper(
   .note-contact { margin: 0; font-size: 13px; color: var(--second); }
   .sans-contact { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fond); color: var(--encre); font-size: 14px; }
   .lien-affichette { font-size: 13px; text-align: center; }
+  .lien-guide { font-size: 13px; text-align: center; color: var(--second); }
 
   .mange-corps { display: grid; gap: 4px 24px; }
   @media (min-width: 760px) { .mange-corps { grid-template-columns: 1fr 1fr; } }

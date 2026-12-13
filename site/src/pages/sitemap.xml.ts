@@ -33,6 +33,7 @@ export const GET: APIRoute = async ({ site }) => {
     url("/risques"),
     url("/marques"),
     url("/enseignes"),
+    url("/que-faire"),
     url("/a-propos"),
     url("/confidentialite"),
     url("/mentions-legales"),

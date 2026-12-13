@@ -197,6 +197,7 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
               </form>
               <p class="menu-titre">Explorer les rappels</p>
               {EXPLORER.map(([cle, href, nom]) => <a href={href} aria-current={rubrique === cle ? "page" : undefined}>{nom}</a>)}
+              <a href="/que-faire" class="menu-second">Produit rappelé : que faire ?</a>
               <a href="/a-propos" class="menu-second">À propos de Rappelle</a>
             </nav>
           </details>
@@ -240,6 +241,7 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
         <nav class="col site" aria-labelledby="pied-site">
           <h2 id="pied-site">Le site</h2>
           <ul>
+            <li><a href="/que-faire">Produit rappelé : que faire ?</a></li>
             <li><a href="/a-propos">À propos</a></li>
             <li><a href="/confidentialite">Confidentialité</a></li>
             <li><a href="/mentions-legales">Mentions légales</a></li>

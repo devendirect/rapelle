@@ -1,0 +1,129 @@
+---
+// Guide « Produit rappelé : que faire ? ». Chaque conseil vient d'une source officielle citée en bas
+// de page (relues le 13 décembre 2026) ou des fiches elles-mêmes (chiffres calculés dans la base).
+// Aucune règle juridique générale n'est affirmée : les modalités sont propres à chaque rappel.
+import PageInfo from "../components/PageInfo.astro";
+import { ligne } from "../lib/db.ts";
+import { nombre } from "../lib/format.ts";
+
+// Ce que prévoient les fiches publiées ces 12 derniers mois.
+const stats = await ligne<{ total: number; rembourse: number; echange: number; detruire: number; rapporter: number; contact: number; justificatif: number }>(
+  `SELECT count(*)::int AS total,
+     count(*) FILTER (WHERE modalites_de_compensation ~* 'rembours')::int AS rembourse,
+     count(*) FILTER (WHERE modalites_de_compensation ~* 'change')::int AS echange,
+     count(*) FILTER (WHERE conduites_a_tenir_par_le_consommateur ~* 'détruire')::int AS detruire,
+     count(*) FILTER (WHERE conduites_a_tenir_par_le_consommateur ~* 'rapporter')::int AS rapporter,
+     count(*) FILTER (WHERE coalesce(numero_contact, '') <> '')::int AS contact,
+     count(*) FILTER (WHERE concat_ws(' ', informations_complementaires_publiques, conduites_a_tenir_par_le_consommateur,
+       modalites_de_compensation, informations_complementaires) ~* 'ticket|justificatif|preuve d.achat|facture')::int AS justificatif
+   FROM fiche WHERE presente_dans_source AND date_publication >= now() - interval '12 months'`,
+);
+const s = stats ?? { total: 0, rembourse: 0, echange: 0, detruire: 0, rapporter: 0, contact: 0, justificatif: 0 };
+const part = (n: number) => (s.total > 0 ? `${Math.round((n * 100) / s.total)} %` : "");
+---
+<PageInfo
+  page="que-faire"
+  titre="Produit rappelé : que faire ?"
+  sous="Vérifier, rapporter, se faire rembourser, réagir si vous en avez consommé, signaler un problème."
+  description="Produit rappelé : comment vérifier s'il est concerné, le rapporter ou le détruire, se faire rembourser, que faire si vous l'avez consommé et comment signaler un problème."
+>
+  <h2>1. Vérifiez si votre produit est concerné</h2>
+  <p>
+    Un rappel ne vise souvent que certains lots, certaines dates ou certains magasins. Comparez votre emballage avec la
+    fiche : code-barres, numéro de lot, date limite. Sur Rappelle, chaque fiche liste ces repères et permet de les
+    vérifier ; le <a href="/scanner">scanner</a> lit le code-barres avec la caméra de votre téléphone.
+  </p>
+  <p>
+    Les informations d'une fiche sont celles que l'entreprise connaît au moment où elle la remplit, et elle doit la mettre
+    à jour quand elle en apprend davantage. En cas de doute, la fiche officielle de <a href="https://rappel.conso.gouv.fr" rel="external">RappelConso</a> fait foi.
+  </p>
+
+  <h2>2. Ne l'utilisez plus et mettez-le de côté</h2>
+  <p>
+    C'est la première consigne de service-public.fr : ne plus utiliser le produit et le mettre immédiatement de côté.
+  </p>
+
+  <h2>3. Suivez la consigne de la fiche</h2>
+  <p>
+    La conduite à tenir dépend du rappel : rapporter le produit en magasin, le détruire, ou contacter le fabricant. Sur
+    les {nombre(s.total)} rappels publiés ces 12 derniers mois, {nombre(s.rapporter)} demandent de rapporter le produit
+    au point de vente et {nombre(s.detruire)} de le détruire (une fiche peut proposer les deux).
+  </p>
+  <p>
+    <b>Gardez des preuves :</b> service-public.fr recommande de conserver le ticket de caisse, l'emballage et des photos.
+    Si la fiche demande de détruire le produit, photographiez d'abord l'étiquette avec le lot et la date.
+  </p>
+
+  <h2>4. Remboursement ou échange</h2>
+  <p>
+    Les modalités sont propres à chaque rappel et figurent sur la fiche. Ces 12 derniers mois, {nombre(s.rembourse)}{" "}
+    fiches ({part(s.rembourse)}) prévoient un remboursement et {nombre(s.echange)} un échange. La fiche indique aussi qui
+    contacter : le point de vente, ou le service consommateurs de l'entreprise ({nombre(s.contact)} fiches donnent un
+    numéro de téléphone).
+  </p>
+  <p>
+    <b>Vous n'avez plus le ticket ?</b> Les fiches n'en parlent presque jamais : ces 12 derniers mois, seules{" "}
+    {nombre(s.justificatif)} sur {nombre(s.total)} mentionnent un ticket ou un justificatif d'achat. Appelez le numéro
+    de la fiche ou le magasin avant de vous déplacer, et apportez ce que vous avez : le produit, son emballage, des
+    photos, le ticket si vous l'avez gardé.
+  </p>
+
+  <h2>5. Si le magasin refuse ou ne répond pas</h2>
+  <ul>
+    <li>Contactez le service consommateurs de l'entreprise, avec le numéro indiqué sur la fiche quand il y en a un.</li>
+    <li>
+      Faites un signalement sur <a href="https://signal.conso.gouv.fr" rel="external">SignalConso</a>, le service public
+      vers lequel renvoie RappelConso pour signaler un problème « en toute transparence vis-à-vis de l'entreprise ».
+    </li>
+    <li>
+      Pour une réclamation formelle, RappelConso renvoie vers le ministère concerné par le produit (liens en bas de sa
+      page d'accueil).
+    </li>
+  </ul>
+
+  <h2>6. Si vous l'avez déjà consommé ou utilisé</h2>
+  <p>
+    Surveillez votre état de santé, comme le recommande service-public.fr. Si des signes inhabituels apparaissent,
+    consultez votre médecin en lui disant quel produit vous avez consommé ; en cas d'urgence, appelez le 15 ou le 112, et pour une intoxication, un <a href="https://centres-antipoison.net" rel="external">centre antipoison</a>.
+  </p>
+  <p>
+    Le délai d'apparition des signes dépend du risque, et il peut être long : la partie « Si vous en avez consommé » de
+    chaque fiche l'explique, comme les pages <a href="/risques">Risques</a> (par exemple <a href="/risques/listeria-monocytogenes">Listeria</a>, <a href="/risques/salmonella">salmonelle</a> ou <a href="/risques/clostridium-botulinum">botulisme</a>).
+  </p>
+
+  <h2>7. Signaler un produit dangereux</h2>
+  <ul>
+    <li>
+      Produit de consommation ou aliment : <a href="https://signal.conso.gouv.fr" rel="external">SignalConso</a>, ou la
+      direction départementale de la protection des populations (DDPP ou DDETSPP) de votre département.
+    </li>
+    <li>
+      Médicament ou dispositif médical : les informations sur leurs rappels sont sur le site de
+      l'<a href="https://ansm.sante.fr" rel="external">ANSM</a> (Agence nationale de sécurité du médicament). Un problème avec un produit de santé (médicament, dispositif médical, cosmétique…) se signale
+      sur le <a href="https://signalement.social-sante.gouv.fr" rel="external">portail de signalement du ministère de la Santé</a>.
+    </li>
+  </ul>
+
+  <h2>8. Être prévenu des prochains rappels</h2>
+  <ul>
+    <li><a href="/mes-produits">Mes produits</a> : enregistrez les codes-barres de ce que vous achetez souvent ; Rappelle vous prévient sur cet appareil s'ils sont rappelés.</li>
+    <li><a href="/pres-de-chez-moi">Près de chez moi</a> : les rappels en cours dans les magasins de votre commune.</li>
+    <li><a href="/flux.xml">Flux RSS</a> : les nouveaux rappels dans votre lecteur de flux, filtrables par catégorie, département ou enseigne.</li>
+  </ul>
+
+  <h2>Sources</h2>
+  <p class="sources">
+    Pages consultées le 13 décembre 2026 : <a href="https://www.service-public.gouv.fr/particuliers/actualites/A18561" rel="external">service-public.fr, « Alertes produits »</a> (gestes à adopter) ; <a href="https://rappel.conso.gouv.fr/assets/files/RAPPELCONSO_FAQ.pdf" rel="external">foire aux questions de RappelConso</a> (contenu des fiches, signalement, réclamation, médicaments) ; <a href="https://www.inc-conso.fr/node/18474" rel="external">Institut national de la consommation, « Rappels de produits, comment ça marche ? »</a> (remboursement ou échange, signalement, produits de santé).
+    Les chiffres viennent des fiches RappelConso des 12 derniers mois, recalculés chaque jour.
+    Cette page donne des repères pratiques, pas un avis juridique ni médical.
+  </p>
+
+  <Fragment slot="cote">
+    <h2>En bref</h2>
+    <p>Comparez lot, date et code-barres avec la fiche.</p>
+    <p>Ne l'utilisez plus, gardez emballage, ticket ou photos.</p>
+    <p>Suivez la consigne de la fiche et appelez le numéro indiqué.</p>
+    <p>Un doute sur votre santé : votre médecin, le 15 en urgence.</p>
+    <p><a href="/rappels">Chercher un rappel</a></p>
+  </Fragment>
+</PageInfo>

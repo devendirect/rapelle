@@ -26,6 +26,8 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 
 ## Pages principales
 
+- [Produit rappelé : que faire ?](${lien("/que-faire")}) : vérifier si son produit est concerné, le rapporter ou le détruire, remboursement ou échange, que faire si on l'a consommé, comment signaler un problème. Conseils tirés de sources officielles citées.
+
 - [Rappels en cours](${lien("/rappels")}) : liste filtrable par département, catégorie, risque, enseigne et période ; recherche par nom, marque ou code-barres (${lien("/rappels")}?q=…).
 - [Catégories](${lien("/categories")}) : alimentation, bébés et enfants, véhicules, maison, appareils électriques…
 - [Risques](${lien("/risques")}) : Listeria, salmonelle, allergènes non déclarés, botulisme… expliqués simplement, avec les rappels liés.
