@@ -205,7 +205,11 @@ const offAffiches = off.filter((p) => p.nom).slice(0, 3);
 
 // Données structurées : la page décrit un produit rappelé (schema.org n'a pas
 // de type « rappel » ; on décrit la page et le produit concerné).
+// Pas de type « Product » : Google le traite comme un produit en vente et exige un prix,
+// un avis ou une note (« Extraits de produits » en erreur dans le Rich Results Test).
+// Le produit est donc un « Thing », la marque un « Brand » mentionné, le code-barres un identifiant.
 const codes = [...new Set(produits.filter((p) => p.gtinValide && !p.gtinMagasin && p.gtin).map((p) => p.gtin!.replace(/^0+(?=\d{13}$)/, "")))];
+const marqueJsonLd = marque && marque !== "Marque non précisée" && marque !== "Sans marque" ? marque : "";
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebPage",
@@ -213,14 +217,14 @@ const jsonLd = {
   datePublished: new Date(f.publieLe).toISOString().slice(0, 10),
   isBasedOn: f.lienOfficiel,
   inLanguage: "fr-FR",
-  mainEntity: {
-    "@type": "Product",
+  about: {
+    "@type": "Thing",
     name: libelleComplet,
-    ...(marque && marque !== "Marque non précisée" ? { brand: { "@type": "Brand", name: marque } } : {}),
+    description: `Produit rappelé (${nomSousCategorie(f.sousCategorie)})`,
     ...(images[0] ? { image: images[0] } : {}),
-    ...(codes.length === 1 ? { gtin13: codes[0] } : {}),
-    category: nomSousCategorie(f.sousCategorie),
+    ...(codes.length === 1 ? { identifier: { "@type": "PropertyValue", propertyID: "GTIN-13", value: codes[0] } } : {}),
   },
+  ...(marqueJsonLd ? { mentions: { "@type": "Brand", name: marqueJsonLd } } : {}),
 };
 
 // Titre pour les moteurs : « Rappel : produit marque (mois année) ». Le libellé seul ne dit pas
