@@ -51,6 +51,8 @@ if (resultat.total === 0 && q && !/^\d[\d\s]{7,}$/.test(q)) {
   }
 }
 const qAffiche = correction ?? q;
+// Mesure (Matomo) : la première page d'une recherche compte comme recherche interne, avec le nombre de résultats.
+const mesureRecherche = q && filtres.page === 1 ? { mot: q, resultats: resultat.total, corrigee: !!correction } : undefined;
 const pages = Math.max(1, Math.ceil(resultat.total / TAILLE_PAGE));
 
 /** Adresse de la liste avec certains paramètres changés (null = retiré). */
@@ -114,8 +116,8 @@ const sousTitre = q
     : "Classés du plus récent au plus ancien."
   : "Les rappels en cours d'abord. Indiquez où vous avez fait vos courses pour ne voir que ce qui vous concerne.";
 ---
-<Base titre={q ? `Recherche « ${q} »` : "Rappels"} description={`${nombre(resultat.statuts.en_cours)} rappels de produits en cours en France, publiés ces 12 derniers mois et repris chaque jour de RappelConso. Filtrez par département, catégorie, risque ou enseigne.`} rubrique="rappels" recherche={q} noindex={!!q || filtres.page > 1 || u.size > 2} flux={q ? undefined : flux}>
-  <div class="page-tete" id="tete-rappels">
+<Base titre={q ? `Recherche « ${q} »` : "Rappels"} description={`${nombre(resultat.statuts.en_cours)} rappels de produits en cours en France, publiés ces 12 derniers mois et repris chaque jour de RappelConso. Filtrez par département, catégorie, risque ou enseigne.`} rubrique="rappels" recherche={q} mesureRecherche={mesureRecherche} noindex={!!q || filtres.page > 1 || u.size > 2} flux={q ? undefined : flux}>
+  <div class="page-tete" id="tete-rappels" data-mesure-recherche={mesureRecherche ? JSON.stringify(mesureRecherche) : undefined}>
     <div>
       <p class="ariane"><a href="/">Accueil</a> / Rappels</p>
       <h1>{titre}</h1>
@@ -256,6 +258,8 @@ const sousTitre = q
 </Base>
 
 <script>
+  import { pageVue } from "../lib/client/mesure.ts";
+
   // Filtres, tri, étiquettes et pages : sans JavaScript, chaque changement
   // recharge la page (bouton « Appliquer ») ; avec, seuls l'en-tête et la zone
   // des résultats sont remplacés, et l'adresse suit (retour arrière, partage).
@@ -288,13 +292,9 @@ const sousTitre = q
       nouvelle.querySelector(".appliquer")?.setAttribute("hidden", "");
       if (historique) {
         history.pushState({ rappels: true }, "", url);
-        // Nouvelle page vue pour Matomo (Google Analytics suit seul les changements d'adresse).
-        const paq = (window as unknown as { _paq?: unknown[][] })._paq;
-        if (paq) {
-          paq.push(["setCustomUrl", location.href]);
-          paq.push(["setDocumentTitle", document.title]);
-          paq.push(["trackPageView"]);
-        }
+        // Nouvelle page vue pour Matomo, ou recherche interne (Google Analytics suit seul les changements d'adresse).
+        const mesure = tete?.getAttribute("data-mesure-recherche");
+        pageVue(mesure ? JSON.parse(mesure) : undefined);
       }
       // Changement de page : retour en haut des résultats.
       if (new URL(url, location.href).searchParams.has("page")) document.getElementById("t-res")?.parentElement?.scrollIntoView({ block: "start" });

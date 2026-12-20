@@ -1,15 +1,27 @@
 ---
 import PageInfo from "../components/PageInfo.astro";
+import { ADSENSE_CLIENT, MATOMO_ACTIF } from "../lib/config.ts";
+
+// La publicité n'est décrite que si elle est réellement chargée (identifiant AdSense renseigné).
+const PUB = ADSENSE_CLIENT !== "";
+const servicesGoogle = PUB ? "publicité et mesure d'audience de Google" : "mesure d'audience de Google";
 ---
-<PageInfo page="confidentialite" titre="Confidentialité" sous="Ce que Rappelle garde, ce que voit Google, et comment refuser." description="Ce que Rappelle garde et ce qu'il ne garde pas : pas de compte, vos listes restent sur votre appareil, publicité et mesure d'audience de Google seulement avec votre accord.">
+<PageInfo page="confidentialite" titre="Confidentialité" sous="Ce que Rappelle garde, ce que voit Google, et comment refuser." description={`Ce que Rappelle garde et ce qu'il ne garde pas : pas de compte, vos listes restent sur votre appareil, ${servicesGoogle} seulement avec votre accord.`}>
   <h2>En résumé</h2>
   <ul>
     <li>Rappelle ne demande ni compte, ni adresse e-mail, ni nom.</li>
     <li>Ce que vous suivez (produits, enseignes, commune) reste dans votre navigateur.</li>
-    <li>
-      Le site est gratuit et financé par la publicité et les dons. La publicité (Google AdSense) et la mesure
-      d'audience (Google Analytics) ne déposent de cookie qu'avec votre accord, demandé à votre première visite.
-    </li>
+    {PUB ? (
+      <li>
+        Le site est gratuit et financé par la publicité et les dons. La publicité (Google AdSense) et la mesure
+        d'audience (Google Analytics) ne déposent de cookie qu'avec votre accord, demandé à votre première visite.
+      </li>
+    ) : (
+      <li>
+        Le site est gratuit et financé par les dons. La mesure d'audience de Google (Google Analytics) ne dépose de
+        cookie qu'avec votre accord, demandé à votre première visite.
+      </li>
+    )}
     <li>
       Rappelle compte aussi ses visites avec son propre outil, Matomo, sans cookie et sans pouvoir vous reconnaître
       d'une visite à l'autre.
@@ -17,18 +29,18 @@ import PageInfo from "../components/PageInfo.astro";
     <li>Rappelle ne vend aucune donnée.</li>
   </ul>
 
-  <h2>Publicité et mesure d'audience</h2>
+  {PUB ? <h2>Publicité et mesure d'audience</h2> : <h2>Mesure d'audience de Google</h2>}
   <p>
     À votre première visite, un bandeau vous demande si vous acceptez les cookies de Google. Refuser est aussi simple
     qu'accepter, et ne vous prive d'aucune fonction du site. Vous pouvez changer d'avis à tout moment avec le lien
     <button type="button" class="lien-cookies" data-gerer-cookies>Gérer les cookies</button>, aussi présent en bas de chaque page.
   </p>
   <ul>
-    <li>
+    {PUB && <li>
       <b>Google AdSense</b> affiche les publicités. Si vous acceptez, Google peut utiliser des cookies pour choisir des
       annonces selon vos centres d'intérêt et mesurer leur efficacité. Si vous refusez, des annonces non personnalisées
       peuvent s'afficher, sans cookie publicitaire.
-    </li>
+    </li>}
     <li>
       <b>Google Analytics</b> compte les visites et les pages vues, pour savoir quelles pages sont utiles. Sans votre
       accord, aucun cookie de mesure n'est déposé. Les statistiques sont conservées 14 mois.
@@ -39,12 +51,11 @@ import PageInfo from "../components/PageInfo.astro";
     Google LLC, qui adhère au cadre de protection des données UE–États-Unis (Data Privacy Framework). Google les utilise
     selon ses propres règles : voir <a href="https://policies.google.com/technologies/partner-sites?hl=fr" rel="external">comment Google utilise les données des sites partenaires</a>
     et la <a href="https://policies.google.com/privacy?hl=fr" rel="external">règle de confidentialité de Google</a>.
-    Vous pouvez aussi régler les annonces dans les <a href="https://adssettings.google.com" rel="external">paramètres des annonces Google</a>.
+    {PUB && <Fragment>Vous pouvez aussi régler les annonces dans les <a href="https://adssettings.google.com" rel="external">paramètres des annonces Google</a>.</Fragment>}
   </p>
   <p>
     Rappelle ne voit pas qui vous êtes : il reçoit seulement de Google des chiffres d'ensemble (nombre de visites,
-    pages les plus lues, recettes publicitaires). Les publicités sont choisies par Google, pas par Rappelle ; une
-    annonce ne vaut pas recommandation.
+    pages les plus lues{PUB && ", recettes publicitaires"}).{PUB && " Les publicités sont choisies par Google, pas par Rappelle ; une annonce ne vaut pas recommandation."}
   </p>
 
   <h2>Statistiques de visite de Rappelle</h2>
@@ -55,6 +66,20 @@ import PageInfo from "../components/PageInfo.astro";
     avant d'être enregistrée. Les statistiques servent seulement à Rappelle, ne sont transmises à personne et sont
     conservées 13 mois au plus. Cette mesure suit les conditions de la CNIL pour les outils dispensés de consentement.
   </p>
+  <p>
+    Matomo compte les pages vues, les mots tapés dans la recherche du site avec le nombre de résultats, et l'usage du
+    scanner (caméra ou saisie, produit rappelé ou non, erreur), mais jamais le code-barres lui-même ni les produits que
+    vous suivez.
+  </p>
+  {MATOMO_ACTIF && (
+    <div class="refus-matomo" id="refus-matomo">
+      <p id="refus-matomo-etat" role="status">Vos visites sont comptées par Matomo, de façon anonyme.</p>
+      <p>
+        <button type="button" class="bouton-refus" id="refus-matomo-bouton" data-refus="1">Ne plus compter mes visites</button>
+      </p>
+      <p class="petit">Ce choix est gardé dans ce navigateur. Il ne vaut que pour cet appareil, et disparaît si vous videz les données du site.</p>
+    </div>
+  )}
 
   <h2>Ce qui reste sur votre appareil</h2>
   <p>
@@ -94,7 +119,8 @@ import PageInfo from "../components/PageInfo.astro";
   <p>
     Rappelle ne garde lui-même aucune donnée qui permette de vous identifier. Pour effacer vos listes, videz les données
     du site dans votre navigateur, ou retirez les produits et les enseignes un par un. Pour les cookies, utilisez
-    « Gérer les cookies » ou les réglages de votre navigateur. Pour les données traitées par Google, vous pouvez exercer
+    « Gérer les cookies » ou les réglages de votre navigateur. Pour ne plus être compté par Matomo, utilisez le bouton de la
+    partie « Statistiques de visite de Rappelle ». Pour les données traitées par Google, vous pouvez exercer
     vos droits (accès, rectification, effacement, opposition) auprès de Google depuis sa règle de confidentialité.
     Pour toute question, voir les <a href="/mentions-legales">mentions légales</a>. Vous pouvez aussi vous adresser à
     la <a href="https://www.cnil.fr" rel="external">CNIL</a>.
@@ -103,7 +129,43 @@ import PageInfo from "../components/PageInfo.astro";
   <h2>En bref</h2>
   <p>Pas de compte. Ce que vous suivez reste sur votre appareil.</p>
   <p>Publicité et mesure d'audience de Google seulement si vous acceptez.</p>
-  <p>Statistiques de Rappelle (Matomo) sans cookie, adresse IP raccourcie.</p>
+  <p>Statistiques de Rappelle (Matomo) sans cookie, adresse IP raccourcie, refus possible.</p>
   <p><button type="button" class="lien-cookies" data-gerer-cookies>Gérer les cookies</button></p>
   </Fragment>
 </PageInfo>
+
+<script>
+  import { choisirRefusMatomo, refusMatomo } from "../lib/client/mesure.ts";
+
+  // Refus d'être compté par Matomo : noté sur l'appareil, lu par le script de mesure de Base.astro
+  // à la page suivante. Sur la page en cours, Matomo est déjà chargé : on ne l'arrête pas, la page est déjà comptée.
+  const etat = document.getElementById("refus-matomo-etat");
+  const bouton = document.getElementById("refus-matomo-bouton") as HTMLButtonElement | null;
+
+  function montrer() {
+    if (!etat || !bouton) return;
+    const refus = refusMatomo();
+    etat.textContent = refus
+      ? "Vos visites ne sont plus comptées par Matomo sur cet appareil."
+      : "Vos visites sont comptées par Matomo, de façon anonyme.";
+    bouton.textContent = refus ? "Compter à nouveau mes visites" : "Ne plus compter mes visites";
+  }
+
+  bouton?.addEventListener("click", () => {
+    if (!choisirRefusMatomo(!refusMatomo()) && etat) {
+      etat.textContent = "Impossible d'enregistrer ce choix dans ce navigateur (navigation privée ?).";
+      return;
+    }
+    montrer();
+  });
+  montrer();
+</script>
+
+<style>
+  .refus-matomo { border: 1px solid var(--filet); border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; background: var(--fond); }
+  .refus-matomo p { margin: 0 0 8px; }
+  .refus-matomo p:last-child { margin-bottom: 0; }
+  .bouton-refus { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--encre); background: #fff; color: var(--encre); cursor: pointer; }
+  .bouton-refus:hover { background: var(--fond); }
+  .refus-matomo .petit { font-size: 13.5px; color: var(--second); }
+</style>

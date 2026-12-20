@@ -53,6 +53,7 @@ import Base from "../layouts/Base.astro";
   import { cleValide, creerDetecteur, type Detecteur } from "../lib/client/detecteur.ts";
   import { ajouterMonProduit, estSuivi, nomOff, verifierCodesComplet } from "../lib/client/mes-produits.ts";
   import { verdictHtml } from "../lib/client/resultat-code.ts";
+  import { evenement } from "../lib/client/mesure.ts";
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const video = $<HTMLVideoElement>("video");
@@ -68,7 +69,8 @@ import Base from "../layouts/Base.astro";
   let detecteur: Detecteur | null = null;
   let enPause = false;
 
-  async function montrer(code: string) {
+  // Mesure (Matomo) : comment le code a été obtenu et ce que la vérification a donné, jamais le code lui-même.
+  async function montrer(code: string, source: "caméra" | "saisie") {
     codeCourant = code;
     document.getElementById("zone-res")!.classList.remove("vide");
     resultat.innerHTML = `<p class="compte">Recherche des rappels pour ${code}…</p>`;
@@ -76,12 +78,14 @@ import Base from "../layouts/Base.astro";
       const { rappels, europe, produits } = await verifierCodesComplet([code]);
       nomConnu = nomOff(produits.find((p) => p.nom));
       resultat.innerHTML = verdictHtml(code, rappels, europe, produits);
+      evenement("Scanner", source, rappels.length > 0 ? "rappelé" : europe.length > 0 ? "alerte européenne" : "aucun rappel");
       suivre.hidden = false;
       nomProduit.value = "";
       suiviEtat.textContent = estSuivi(code) ? "Ce produit est déjà dans vos produits suivis." : "";
       resultat.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch {
       resultat.innerHTML = `<p class="compte">La vérification a échoué. Vérifiez votre connexion et réessayez.</p>`;
+      evenement("Scanner", source, "vérification impossible");
     }
   }
 
@@ -102,7 +106,7 @@ import Base from "../layouts/Base.astro";
             derniereLecture = "";
             etat.textContent = "Visez le code-barres.";
           });
-          await montrer(lu);
+          await montrer(lu, "caméra");
         }
         derniereLecture = lu ?? "";
       } catch {
@@ -118,6 +122,7 @@ import Base from "../layouts/Base.astro";
       flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
     } catch {
       etat.textContent = "Impossible d'ouvrir la caméra (autorisation refusée ou appareil sans caméra). Tapez les chiffres ci-dessous.";
+      evenement("Scanner", "erreur", "caméra indisponible");
       return;
     }
     video.srcObject = flux;
@@ -129,6 +134,7 @@ import Base from "../layouts/Base.astro";
       detecteur = await creerDetecteur();
     } catch {
       etat.textContent = "Ce navigateur ne sait pas lire les codes-barres. Tapez les chiffres ci-dessous.";
+      evenement("Scanner", "erreur", "lecteur indisponible");
       return;
     }
     etat.textContent = "Visez le code-barres.";
@@ -140,13 +146,14 @@ import Base from "../layouts/Base.astro";
     const code = $<HTMLInputElement>("code").value.replace(/\D/g, "");
     if (!cleValide(code)) return;
     e.preventDefault();
-    montrer(code);
+    montrer(code, "saisie");
   });
 
   $("ajouter").addEventListener("click", () => {
     if (!codeCourant) return;
     const libelle = nomConnu || (resultat.querySelector(".liste-v b")?.textContent ?? "");
     const ok = ajouterMonProduit(codeCourant, nomProduit.value || libelle);
+    if (ok) evenement("Mes produits", "ajout", "scanner");
     suiviEtat.innerHTML = ok
       ? `Ajouté. <a href="/mes-produits">Voir mes produits</a>`
       : "Impossible d'enregistrer sur cet appareil (navigation privée ?).";

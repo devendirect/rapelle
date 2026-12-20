@@ -12,6 +12,8 @@ interface Props {
   description?: string;
   rubrique?: "rappels" | "categories" | "risques" | "marques" | "enseignes" | "carte" | "pres" | "scanner" | "mes-produits" | undefined;
   recherche?: string | undefined;
+  /** Page de résultats d'une recherche : Matomo la compte comme recherche interne, avec le nombre de résultats. */
+  mesureRecherche?: { mot: string; resultats: number; corrigee: boolean } | undefined;
   /** Image de partage (photo du produit) ; sinon l'image générique du site. */
   image?: string | null | undefined;
   /** Page à ne pas indexer (recherches, filtres très combinés). */
@@ -30,6 +32,7 @@ const {
   description = "Les rappels de produits en France, en clair : votre produit est-il concerné, que faire, quels risques.",
   rubrique,
   recherche = "",
+  mesureRecherche,
   image,
   noindex = false,
   jsonLd,
@@ -121,18 +124,26 @@ const icone = (cle: string) => `<svg viewBox="0 0 32 32" width="24" height="24" 
     </script>
     {MATOMO_ACTIF && (
       /* Matomo, sans cookie ni identifiant gardé d'une visite à l'autre : mesure d'audience exemptée de
-         consentement (CNIL), chargée pour tout le monde. L'anonymisation de l'adresse IP se règle dans Matomo. */
-      <script is:inline define:vars={{ matomo: MATOMO_URL, site: MATOMO_SITE_ID }}>
-        var _paq = (window._paq = window._paq || []);
-        _paq.push(["disableCookies"]);
-        _paq.push(["trackPageView"]);
-        _paq.push(["enableLinkTracking"]);
-        _paq.push(["setTrackerUrl", matomo + "matomo.php"]);
-        _paq.push(["setSiteId", site]);
-        var m = document.createElement("script");
-        m.async = true;
-        m.src = matomo + "matomo.js";
-        document.head.appendChild(m);
+         consentement (CNIL), chargée pour tout le monde sauf refus noté sur l'appareil (page Confidentialité,
+         clé CLE_REFUS_MATOMO de lib/client/mesure.ts). L'anonymisation de l'adresse IP se règle dans Matomo. */
+      <script is:inline define:vars={{ matomo: MATOMO_URL, site: MATOMO_SITE_ID, recherche: mesureRecherche ?? null }}>
+        var refus = false;
+        try {
+          refus = localStorage.getItem("rappelle.matomo-refus") === "1";
+        } catch (e) {}
+        if (!refus) {
+          var _paq = (window._paq = window._paq || []);
+          _paq.push(["disableCookies"]);
+          if (recherche) _paq.push(["trackSiteSearch", recherche.mot, recherche.corrigee ? "corrigée" : false, recherche.resultats]);
+          else _paq.push(["trackPageView"]);
+          _paq.push(["enableLinkTracking"]);
+          _paq.push(["setTrackerUrl", matomo + "matomo.php"]);
+          _paq.push(["setSiteId", site]);
+          var m = document.createElement("script");
+          m.async = true;
+          m.src = matomo + "matomo.js";
+          document.head.appendChild(m);
+        }
       </script>
     )}
     {GOOGLE_ACTIF && (
