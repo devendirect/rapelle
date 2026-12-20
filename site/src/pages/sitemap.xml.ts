@@ -4,11 +4,11 @@ import type { APIRoute } from "astro";
 import { lignes } from "../lib/db.ts";
 import { urlEtablissement, urlFiche } from "../lib/format.ts";
 import { SEUIL_PAGE_PRODUIT } from "../lib/produits.ts";
-import { chiffresProduits } from "../lib/requetes.ts";
+import { chiffresDepartements, chiffresProduits, departementIndexable } from "../lib/requetes.ts";
 
 export const GET: APIRoute = async ({ site }) => {
   const base = site ?? new URL("https://rappelle.fr");
-  const [fiches, categories, risques, marques, enseignes, etablissements, produits] = await Promise.all([
+  const [fiches, categories, risques, marques, enseignes, etablissements, produits, departements] = await Promise.all([
     // Dernière version observée du contenu (un instantané par changement de la source).
     lignes<{ numero: string; maj: Date }>(
       `SELECT f.numero_fiche AS numero, greatest(f.date_publication, max(s.observe_a)) AS maj
@@ -27,6 +27,8 @@ export const GET: APIRoute = async ({ site }) => {
     ),
     // Pages par type de produit publiées (au-dessus du seuil), datées du dernier rappel.
     chiffresProduits(),
+    // Pages par département qui ont un contenu propre (les autres sont en noindex).
+    chiffresDepartements(),
   ]);
   const url = (chemin: string, maj?: Date) =>
     `<url><loc>${new URL(chemin, base).href}</loc>${maj ? `<lastmod>${new Date(maj).toISOString().slice(0, 10)}</lastmod>` : ""}</url>`;
@@ -35,6 +37,7 @@ export const GET: APIRoute = async ({ site }) => {
     url("/rappels"),
     url("/categories"),
     url("/produits"),
+    url("/departements"),
     url("/risques"),
     url("/marques"),
     url("/enseignes"),
@@ -46,6 +49,7 @@ export const GET: APIRoute = async ({ site }) => {
     url("/scanner"),
     url("/pres-de-chez-moi"),
     ...categories.map((c) => url(`/categories/${c.slug}`)),
+    ...departements.filter(departementIndexable).map((d) => url(`/departements/${d.slug}`)),
     ...produits.filter((p) => p.n >= SEUIL_PAGE_PRODUIT).map((p) => url(`/produits/${p.slug}`, p.dernier ?? undefined)),
     ...risques.map((r) => url(`/risques/${r.slug}`)),
     ...marques.map((m) => url(`/marques/${m.slug}`)),

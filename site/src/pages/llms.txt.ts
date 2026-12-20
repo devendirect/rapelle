@@ -33,6 +33,7 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 - [Rappels par type de produit](${lien("/produits")}) : une page par produit souvent rappelé (${lien("/produits/merguez")}, poulet, fromage au lait cru, saumon, jouets, produits pour bébé…). Chacune commence par une phrase datée : combien de rappels sont en cours, et le plus récent.
 - [Risques](${lien("/risques")}) : Listeria, salmonelle, allergènes non déclarés, botulisme… expliqués simplement, avec les rappels liés.
 - [Marques](${lien("/marques")}) et [enseignes](${lien("/enseignes")}) : les rappels par marque et par magasin.
+- [Rappels par département](${lien("/departements")}) : une page par département (${lien("/departements/973-guyane")}). Elle commence par une phrase datée : rappels en cours propres au département, à sa région, puis nationaux. Elle cite aussi les établissements du département qui ont fabriqué des produits rappelés et les enseignes concernées.
 - [Carte des rappels locaux](${lien("/carte")}) : nombre de rappels limités à un département, rapporté à la population.
 - [Près de chez moi](${lien("/pres-de-chez-moi")}) : les rappels en cours dans les magasins d'une commune.
 

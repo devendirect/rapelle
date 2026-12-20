@@ -1,0 +1,54 @@
+---
+// Index des pages par département, regroupées par région.
+import Base from "../../layouts/Base.astro";
+import { nombre } from "../../lib/format.ts";
+import { chiffresDepartements } from "../../lib/requetes.ts";
+
+const tous = await chiffresDepartements();
+const regions = [...new Set(tous.map((d) => d.region))].map((r) => ({
+  nom: r,
+  departements: tous.filter((d) => d.region === r),
+}));
+---
+<Base titre="Départements" rubrique="departements" description="Les rappels de produits département par département : rappels en cours propres au département, produits fabriqués sur place, enseignes concernées.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Départements</p>
+      <h1>Rappels par département</h1>
+      <p class="sous">
+        Nombre de rappels en cours qui visent spécifiquement des magasins de chaque département, sans compter les rappels
+        vendus partout en France. Voir aussi la <a href="/carte">carte</a> et <a href="/pres-de-chez-moi">Près de chez moi</a>.
+      </p>
+    </div>
+  </div>
+  <div class="grille-risques">
+    {regions.map((r) => (
+      <section class="rubrique">
+        <h2>{r.nom}</h2>
+        <ul class="risques-l num">
+          {r.departements.map((d) => (
+            <li>
+              <a href={`/departements/${d.slug}`}>
+                <span class="nom">{d.nom} ({d.code})</span>
+                <span class="n">{nombre(d.locauxEnCours)} en cours</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>
+
+<style is:global>
+  .grille-risques { flex: 1; display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  @media (min-width: 900px) { .grille-risques { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .grille-risques .rubrique { padding-top: 12px; padding-bottom: 12px; }
+  .grille-risques h2 { margin-bottom: 4px; }
+  .risques-l { list-style: none; margin: 0; padding: 0; }
+  .risques-l a { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 3px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--encre); }
+  .risques-l li:first-child a { border-top: 0; }
+  .risques-l a:hover { background: var(--tint); }
+  .risques-l .nom { color: var(--main); font-weight: 600; }
+  .risques-l .n { font-weight: 700; }
+</style>

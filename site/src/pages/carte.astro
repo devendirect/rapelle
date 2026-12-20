@@ -83,7 +83,7 @@ const f1 = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 }
 <script>
   import maplibregl from "maplibre-gl";
 
-  interface Dep { code: string; nom: string; locaux: number; regionaux: number; population: number; derniers: { titre: string; href: string; le: string }[] }
+  interface Dep { code: string; nom: string; slug: string; locaux: number; regionaux: number; population: number; derniers: { titre: string; href: string; le: string }[] }
   type Mesure = "habitants" | "nombre";
   const { departements, seuils, nationaux } = JSON.parse(document.getElementById("donnees-carte")!.textContent!) as {
     departements: Dep[];
@@ -135,7 +135,8 @@ const f1 = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 }
       </ul>
       ${d.derniers.length > 0 ? `<h3 class="petit-titre">Les plus récents</h3><ul class="derniers-dep">${d.derniers.map((r) => `<li><a href="${r.href}">${echapper(r.titre)}</a> <span>${r.le}</span></li>`).join("")}</ul>` : ""}
       <p><a class="btn-carte" href="${lien(d.code, true)}">Voir les ${fmt(total)} rappels</a></p>
-      <p class="compte">Plus ${fmt(nationaux)} rappels vendus partout en France. <a href="${lien(d.code, false)}">Tout voir pour ${d.nom}</a></p>`;
+      <p class="compte">Plus ${fmt(nationaux)} rappels vendus partout en France. <a href="${lien(d.code, false)}">Tout voir pour ${d.nom}</a></p>
+      <p class="compte"><a href="/departements/${d.slug}">La page du département</a> : établissements, enseignes et risques.</p>`;
   }
 
   // France métropolitaine, Corse et encarts d'outre-mer.

@@ -905,6 +905,8 @@ export async function alertesEuropeParCodes(codes: string[]): Promise<AlerteEuro
 export interface DepartementCarte {
   code: string;
   nom: string;
+  /** Adresse de la page du département (/departements/<slug>). */
+  slug: string;
   /** Rappels en cours limités à quelques départements, dont celui-ci. */
   locaux: number;
   /** Rappels en cours vendus dans toute la région du département. */
@@ -919,7 +921,7 @@ export interface DepartementCarte {
 export async function carteDepartements(): Promise<{ departements: DepartementCarte[]; nationaux: number }> {
   const [departements, nationaux] = await Promise.all([
     lignes<DepartementCarte>(
-      `SELECT d.code, d.nom,
+      `SELECT d.code, d.nom, d.slug,
               count(f.id) FILTER (WHERE f.regions_vente IS NULL AND NOT fd.par_region)::int AS locaux,
               count(f.id) FILTER (WHERE f.regions_vente IS NOT NULL)::int AS regionaux,
               coalesce((SELECT sum(c.population) FROM commune c WHERE c.departement_code = d.code), 0)::int AS population,
@@ -931,7 +933,7 @@ export async function carteDepartements(): Promise<{ departements: DepartementCa
        FROM departement d
        LEFT JOIN fiche_departement fd ON fd.departement_code = d.code
        LEFT JOIN fiche f ON f.id = fd.fiche_id AND f.presente_dans_source AND f.statut = 'en_cours' AND NOT f.vente_france_entiere
-       GROUP BY 1, 2 ORDER BY 1`,
+       GROUP BY 1, 2, 3 ORDER BY 1`,
     ),
     ligne<{ n: number }>(`SELECT count(*)::int AS n FROM fiche WHERE presente_dans_source AND statut = 'en_cours' AND vente_france_entiere`),
   ]);
@@ -1216,5 +1218,128 @@ export async function produit(slug: string) {
     marques,
     enseignes,
     dernier,
+  };
+}
+
+// ------------------------------------------------------------ pages par département
+
+/**
+ * Rappels « locaux » d'un département : vendus dans quelques magasins ou départements, dont celui-ci
+ * (ni partout en France, ni dans toute une région). Même définition que la carte.
+ */
+const LOCAL_STRICT = `(NOT f.vente_france_entiere AND f.regions_vente IS NULL AND NOT fd.par_region)`;
+/** Département d'un numéro d'agrément normalisé (« 29019001 » → 29, « 97301001 » → 973). */
+const DEP_AGREMENT = (a: string) => `CASE WHEN ${a} LIKE '97%' THEN left(${a}, 3) ELSE left(${a}, 2) END`;
+
+export interface ChiffresDepartement {
+  code: string;
+  nom: string;
+  slug: string;
+  region: string;
+  regionCode: string;
+  /** Rappels locaux (voir LOCAL_STRICT) en cours, publiés en 12 mois, depuis 2021. */
+  locauxEnCours: number;
+  locaux12: number;
+  locauxTotal: number;
+  /** Rappels en cours vendus dans toute la région du département. */
+  regionauxEnCours: number;
+  /** Rappels qui citent un établissement agréé du département (produit fabriqué ou conditionné ici). */
+  fabriques: number;
+  etablissements: number;
+  magasins: number;
+  zones: number;
+  population: number;
+}
+
+/** Une page de département n'est proposée aux moteurs que si elle a un contenu propre. */
+export const departementIndexable = (d: ChiffresDepartement): boolean =>
+  d.locaux12 >= 5 || d.locauxEnCours >= 5 || d.fabriques >= 10;
+
+let cacheDepartements: { le: number; chiffres: ChiffresDepartement[] } | null = null;
+
+/** Chiffres de tous les départements (index, plan du site, voisins). Gardés une heure en mémoire. */
+export async function chiffresDepartements(): Promise<ChiffresDepartement[]> {
+  if (cacheDepartements && Date.now() - cacheDepartements.le < DUREE_CACHE_PRODUITS) return cacheDepartements.chiffres;
+  const chiffres = await lignes<ChiffresDepartement>(
+    `WITH loc AS (
+       SELECT fd.departement_code AS dep, f.statut, f.date_publication AS d, ${LOCAL_STRICT} AS strict, f.regions_vente IS NOT NULL AS regional
+       FROM fiche_departement fd JOIN fiche f ON f.id = fd.fiche_id
+       WHERE f.presente_dans_source AND NOT f.vente_france_entiere),
+     etab AS (SELECT ${DEP_AGREMENT("a")} AS dep, a, f.id FROM fiche f, unnest(f.agrements) a WHERE f.presente_dans_source)
+     SELECT d.code, d.nom, d.slug, r.nom AS region, r.code AS "regionCode",
+       (SELECT count(*) FROM loc WHERE loc.dep = d.code AND loc.strict AND loc.statut = 'en_cours')::int AS "locauxEnCours",
+       (SELECT count(*) FROM loc WHERE loc.dep = d.code AND loc.strict AND loc.d >= now() - interval '12 months')::int AS locaux12,
+       (SELECT count(*) FROM loc WHERE loc.dep = d.code AND loc.strict)::int AS "locauxTotal",
+       (SELECT count(*) FROM loc WHERE loc.dep = d.code AND loc.regional AND loc.statut = 'en_cours')::int AS "regionauxEnCours",
+       (SELECT count(DISTINCT id) FROM etab WHERE etab.dep = d.code)::int AS fabriques,
+       (SELECT count(DISTINCT a) FROM etab WHERE etab.dep = d.code)::int AS etablissements,
+       (SELECT count(*) FROM magasin m WHERE m.departement_code = d.code)::int AS magasins,
+       (SELECT count(*) FROM zone_conchylicole z WHERE z.departement = d.code)::int AS zones,
+       coalesce((SELECT sum(c.population) FROM commune c WHERE c.departement_code = d.code), 0)::int AS population
+     FROM departement d JOIN region r ON r.code = d.region_code
+     ORDER BY (d.code ~ '^9[78]'), d.code`,
+  );
+  cacheDepartements = { le: Date.now(), chiffres };
+  return chiffres;
+}
+
+/** Page d'un département : chiffres, dernier rappel local, risques, enseignes, établissements, magasins. */
+export async function departementPage(slug: string) {
+  const tous = await chiffresDepartements();
+  const d = tous.find((x) => x.slug === slug);
+  if (!d) return null;
+  const dansDep = `EXISTS (SELECT 1 FROM fiche_departement fd WHERE fd.fiche_id = f.id AND fd.departement_code = $1 AND ${LOCAL_STRICT})`;
+  const [dernier, risques, categories, enseignesCitees, listeEtablissements, enseignesPresentes, nationaux] = await Promise.all([
+    ligne<RappelResume>(
+      `SELECT ${COLONNES_RESUME} ${JOINTURES_RESUME} WHERE f.presente_dans_source AND ${dansDep} ORDER BY f.date_publication DESC LIMIT 1`,
+      [d.code],
+    ),
+    lignes<Repartition>(
+      `SELECT r.slug, r.libelle AS nom, count(*)::int AS n, 0 AS "enCours"
+       ${JOINTURES_RESUME} JOIN fiche_risque fr ON fr.fiche_id = f.id JOIN risque r ON r.id = fr.risque_id
+       WHERE f.presente_dans_source AND ${dansDep} AND f.date_publication >= now() - interval '24 months'
+       GROUP BY 1, 2 ORDER BY r.slug IN (${FOURRE_TOUT}), 3 DESC LIMIT 4`,
+      [d.code],
+    ),
+    lignes<Repartition>(
+      `SELECT c.slug, c.nom, count(*)::int AS n, 0 AS "enCours"
+       ${JOINTURES_RESUME} WHERE f.presente_dans_source AND ${dansDep} AND f.date_publication >= now() - interval '24 months'
+       GROUP BY 1, 2 ORDER BY c.slug IN (${FOURRE_TOUT}), 3 DESC LIMIT 4`,
+      [d.code],
+    ),
+    lignes<Repartition>(
+      `SELECT e.slug, e.nom, count(*)::int AS n, 0 AS "enCours"
+       ${JOINTURES_RESUME} JOIN fiche_enseigne fe ON fe.fiche_id = f.id JOIN enseigne e ON e.id = fe.enseigne_id AND e.type = 'enseigne'
+       WHERE f.presente_dans_source AND ${dansDep} AND f.date_publication >= now() - interval '24 months'
+       GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 5`,
+      [d.code],
+    ),
+    lignes<{ agrement: string; nom: string | null; commune: string | null; n: number; enCours: number }>(
+      `SELECT x.a AS agrement, e.nom, coalesce(e.commune_nom, c.nom) AS commune, count(*)::int AS n,
+              count(*) FILTER (WHERE x.statut = 'en_cours')::int AS "enCours"
+       FROM (SELECT a, f.statut FROM fiche f, unnest(f.agrements) a WHERE f.presente_dans_source AND ${DEP_AGREMENT("a")} = $1) x
+       LEFT JOIN etablissement e ON e.agrement = x.a LEFT JOIN commune c ON c.code = left(x.a, 5)
+       GROUP BY 1, 2, 3 ORDER BY 4 DESC, 1 LIMIT 6`,
+      [d.code],
+    ),
+    lignes<{ slug: string; nom: string; magasins: number }>(
+      `SELECT e.slug, e.nom, count(*)::int AS magasins FROM magasin m JOIN enseigne e ON e.id = m.enseigne_id
+       WHERE m.departement_code = $1 AND e.type = 'enseigne' GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 6`,
+      [d.code],
+    ),
+    ligne<{ n: number }>(`SELECT count(*)::int AS n FROM fiche WHERE presente_dans_source AND statut = 'en_cours' AND vente_france_entiere`),
+  ]);
+  const voisins = tous.filter((x) => x.regionCode === d.regionCode && x.code !== d.code);
+  return {
+    ...d,
+    indexable: departementIndexable(d),
+    dernier,
+    risques,
+    categories,
+    enseignesCitees,
+    listeEtablissements,
+    enseignesPresentes,
+    nationaux: nationaux?.n ?? 0,
+    voisins,
   };
 }

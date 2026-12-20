@@ -1,0 +1,141 @@
+---
+// Page d'un département (« rappels de produits en Guyane ») : d'abord la réponse datée
+// (rappels en cours propres au département, puis à sa région, puis nationaux), puis ce
+// que le département a de propre : établissements qui y fabriquent des produits rappelés,
+// magasins des enseignes, zones de coquillages. Sans contenu propre, la page reste
+// accessible mais n'est pas proposée aux moteurs (departementIndexable).
+import PageDetail from "../../components/PageDetail.astro";
+import TypesProduits from "../../components/TypesProduits.astro";
+import Base from "../../layouts/Base.astro";
+import { dateLongue, libelleProduit, nombre, nomCategorie, nomEtablissement, nomMarque, numeroAgrement, urlEtablissement, urlFiche } from "../../lib/format.ts";
+import { departementPage } from "../../lib/requetes.ts";
+
+const slug = Astro.params.slug ?? "";
+const d = await departementPage(slug);
+if (!d) return new Response(null, { status: 404 });
+
+const outreMer = d.code.startsWith("97");
+const aujourdhui = dateLongue(new Date());
+const moisAnnee = aujourdhui.replace(/^\S+ /, "");
+const pluriel = (n: number, un: string, plusieurs: string) => (n > 1 ? plusieurs : un);
+const dOuDe = (mot: string) => (/^[aeiouyhéèêî]/i.test(mot) ? "d'" : "de ");
+const nomCode = `${d.nom} (${d.code})`;
+
+const dernier = d.dernier;
+const marqueDernier = dernier ? nomMarque(dernier.marque, dernier.marqueTexte) : "";
+const marqueConnue = marqueDernier && marqueDernier !== "Sans marque" && marqueDernier !== "Marque non précisée" ? marqueDernier : "";
+const risqueDernier = dernier?.risque ? ` pour un risque ${dOuDe(dernier.risque)}${dernier.risque.replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase())}` : "";
+
+const locaux = d.locauxEnCours > 0
+  ? `${nombre(d.locauxEnCours)} ${pluriel(d.locauxEnCours, "rappel en cours vise", "rappels en cours visent")} spécifiquement des magasins du département`
+  : "aucun rappel en cours ne vise spécifiquement des magasins du département";
+const regionaux = d.regionauxEnCours > 0
+  ? `, plus ${nombre(d.regionauxEnCours)} ${pluriel(d.regionauxEnCours, "vendu", "vendus")} dans toute la région${outreMer ? "" : ` ${d.region}`}`
+  : "";
+const etat = `${nomCode}, au ${aujourdhui} : ${locaux}${regionaux}.`;
+const nationaux = `S'y ajoutent ${nombre(d.nationaux)} rappels en cours vendus partout en France${outreMer ? " ; pour ceux-là, la fiche officielle ne précise pas toujours si les départements d'outre-mer sont concernés" : ""}.`;
+
+const titrePage = `Rappel produit ${nomCode} : ${d.locauxEnCours > 0 ? `${nombre(d.locauxEnCours)} ${pluriel(d.locauxEnCours, "rappel local", "rappels locaux")} en cours` : "rappels en cours"} (${moisAnnee})`;
+const description = `${etat} ${nombre(d.locauxTotal)} rappels locaux depuis 2021${d.fabriques > 0 ? `, ${nombre(d.fabriques)} produits rappelés fabriqués dans le département` : ""}. Enseignes, risques et établissements concernés.`;
+
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: `Rappels de produits : ${nomCode}`,
+  description,
+  inLanguage: "fr-FR",
+  url: new URL(`/departements/${d.slug}`, site).href,
+  about: { "@type": "AdministrativeArea", name: d.nom, identifier: d.code },
+  ...(dernier ? { dateModified: new Date(dernier.publieLe).toISOString().slice(0, 10) } : {}),
+  isPartOf: { "@id": new URL("/#site", site).href },
+};
+const lienDep = (enseigne: string) => `/enseignes/${enseigne}?${new URLSearchParams({ dep: d.code })}`;
+---
+<Base titre={d.nom} titrePage={titrePage} rubrique="departements" ariane={[["Départements", "/departements"], [nomCode]]} description={description} jsonLd={jsonLd} noindex={!d.indexable}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/departements">Départements</a> / {nomCode}</p>
+      <h1>Rappels de produits : {nomCode}</h1>
+      <p class="reponse-dep">
+        {etat}
+        {dernier && <> Le plus récent rappel propre au département, publié le {dateLongue(dernier.publieLe)}, concerne <a href={urlFiche(dernier.numero)}>«&nbsp;{libelleProduit(dernier.libelle)}&nbsp;»</a>{marqueConnue && ` (${marqueConnue})`}{risqueDernier}.</>}
+        {" "}{nationaux}
+      </p>
+      <p class="sous">
+        Vérifiez vos produits avec le <a href="/scanner">scanner</a>, ou voyez les rappels des magasins autour de chez vous
+        dans <a href="/pres-de-chez-moi">Près de chez moi</a>. Produit rappelé chez vous&nbsp;? Voir <a href="/que-faire">que faire</a>.
+      </p>
+    </div>
+  </div>
+  <PageDetail filtre={{ departement: d.code, localSeulement: true }} params={{ dep: d.code, local: "1" }} titreListe="Rappels en cours propres au département ou à sa région" listeDAbord>
+    <h2>En chiffres</h2>
+    <div class="chiffre"><b>{nombre(d.locaux12)}</b><span>{pluriel(d.locaux12, "rappel local", "rappels locaux")} publiés en 12 mois, {nombre(d.locauxTotal)} depuis 2021</span></div>
+    {d.categories.length > 0 && (
+      <>
+        <h3 class="petit-titre">Produits les plus rappelés ici (2 ans)</h3>
+        <p class="types-p num">{d.categories.map((c, i) => <>{i > 0 && ", "}<a href={`/categories/${c.slug}`}>{i === 0 ? nomCategorie(c.slug) : nomCategorie(c.slug).toLowerCase()}</a> ({nombre(c.n)})</>)}.</p>
+      </>
+    )}
+    {d.risques.length > 0 && (
+      <>
+        <h3 class="petit-titre">Pour quels risques</h3>
+        <TypesProduits produits={d.risques} risques />
+      </>
+    )}
+    {d.enseignesCitees.length > 0 && (
+      <>
+        <h3 class="petit-titre">Enseignes les plus citées</h3>
+        <p class="types-p num">{d.enseignesCitees.map((e, i) => <>{i > 0 && ", "}<a href={lienDep(e.slug)}>{e.nom}</a> ({nombre(e.n)})</>)}.</p>
+      </>
+    )}
+    {d.listeEtablissements.length > 0 && (
+      <>
+        <h3 class="petit-titre">Fabriqués dans le département</h3>
+        <p class="note-dep">
+          {nombre(d.fabriques)} {pluriel(d.fabriques, "rappel concerne un produit préparé ou conditionné", "rappels concernent des produits préparés ou conditionnés")} dans
+          {" "}{nombre(d.etablissements)} {pluriel(d.etablissements, "établissement agréé", "établissements agréés")} du département, d'après la marque de salubrité.
+        </p>
+        <ul class="etab-dep">
+          {d.listeEtablissements.map((e) => (
+            <li>
+              <a href={urlEtablissement(e.agrement)}>{e.nom ? nomEtablissement(e.nom) : numeroAgrement(e.agrement)}</a>
+              <span>{e.commune && `${e.commune}, `}{nombre(e.n)} {pluriel(e.n, "rappel", "rappels")}</span>
+            </li>
+          ))}
+        </ul>
+      </>
+    )}
+    {d.enseignesPresentes.length > 0 && (
+      <>
+        <h3 class="petit-titre">Magasins des enseignes</h3>
+        <p class="note-dep">
+          Rappelle connaît {nombre(d.magasins)} magasins des grandes enseignes dans le département (OpenStreetMap) :
+          {" "}{d.enseignesPresentes.map((e, i) => <>{i > 0 && ", "}<a href={lienDep(e.slug)}>{e.nom}</a> ({nombre(e.magasins)})</>)}.
+        </p>
+      </>
+    )}
+    {d.zones > 0 && (
+      <p class="note-dep">
+        {nombre(d.zones)} {pluriel(d.zones, "zone de production de coquillages est classée", "zones de production de coquillages sont classées")} dans
+        le département. Voir les <a href="/produits/huitres-coquillages">rappels d'huîtres et de coquillages</a>.
+      </p>
+    )}
+    {d.voisins.length > 0 && (
+      <>
+        <h3 class="petit-titre">Même région : {d.region}</h3>
+        <p class="types-p">{d.voisins.map((v, i) => <>{i > 0 && ", "}<a href={`/departements/${v.slug}`}>{v.nom}</a></>)}.</p>
+      </>
+    )}
+    <p class="note">Voir aussi la <a href="/carte">carte des rappels locaux</a> et <a href="/departements">tous les départements</a>.</p>
+  </PageDetail>
+</Base>
+
+<style is:global>
+  .reponse-dep { font-size: 17px; line-height: 1.5; color: var(--encre); max-width: 72ch; margin: 6px 0 8px; }
+  .note-dep { margin: 0 0 6px; font-size: 14px; }
+  .etab-dep { list-style: none; margin: 0 0 8px; padding: 0; font-size: 14px; }
+  .etab-dep li { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 3px 0; border-top: 1px solid var(--filet); }
+  .etab-dep li:first-child { border-top: 0; }
+  .etab-dep span { color: var(--second); }
+</style>
