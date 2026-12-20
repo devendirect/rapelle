@@ -1,0 +1,59 @@
+---
+// Index des pages par type de produit, regroupées par famille.
+import Base from "../../layouts/Base.astro";
+import { dateCourte, nombre } from "../../lib/format.ts";
+import { FAMILLES, SEUIL_PAGE_PRODUIT, TYPES_PRODUITS, type Famille } from "../../lib/produits.ts";
+import { chiffresProduits } from "../../lib/requetes.ts";
+
+const chiffres = new Map((await chiffresProduits()).map((c) => [c.slug, c]));
+const familles = (Object.keys(FAMILLES) as Famille[]).map((f) => ({
+  nom: FAMILLES[f],
+  types: TYPES_PRODUITS.filter((t) => t.famille === f && (chiffres.get(t.slug)?.n ?? 0) >= SEUIL_PAGE_PRODUIT)
+    .map((t) => ({ ...t, ...chiffres.get(t.slug)! }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr")),
+})).filter((f) => f.types.length > 0);
+---
+<Base titre="Produits" rubrique="produits" description="Les rappels par type de produit : merguez, poulet, fromage, saumon, jouets, produits pour bébé… Combien sont en cours, depuis quand, pour quels risques.">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Produits</p>
+      <h1>Rappels par type de produit</h1>
+      <p class="sous">
+        Les produits les plus souvent rappelés, avec le nombre de rappels en cours. Pour un produit précis,
+        cherchez son nom ou son code-barres, ou utilisez le <a href="/scanner">scanner</a>.
+      </p>
+    </div>
+  </div>
+  <div class="grille-risques">
+    {familles.map((f) => (
+      <section class="rubrique">
+        <h2>{f.nom}</h2>
+        <ul class="risques-l num">
+          {f.types.map((t) => (
+            <li>
+              <a href={`/produits/${t.slug}`}>
+                <span class="nom">{t.nom}</span>
+                <span class="n">{nombre(t.enCours)} en cours</span>
+                <span class="sous-l">{nombre(t.n)} rappels depuis 2021{t.dernier && `, dernier le ${dateCourte(t.dernier, true)}`}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>
+
+<style is:global>
+  .grille-risques { flex: 1; display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  @media (min-width: 900px) { .grille-risques { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .grille-risques .rubrique { padding-top: 12px; padding-bottom: 12px; }
+  .grille-risques h2 { margin-bottom: 4px; }
+  .risques-l { list-style: none; margin: 0; padding: 0; }
+  .risques-l a { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 3px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--encre); }
+  .risques-l li:first-child a { border-top: 0; }
+  .risques-l a:hover { background: var(--tint); }
+  .risques-l .nom { color: var(--main); font-weight: 600; }
+  .risques-l .n { font-weight: 700; }
+  .risques-l .sous-l { grid-column: 1 / -1; font-size: 13px; color: var(--second); }
+</style>

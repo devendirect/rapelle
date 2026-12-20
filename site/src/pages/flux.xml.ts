@@ -6,6 +6,7 @@
 import type { APIRoute } from "astro";
 import { accentuer, dictionnaireAccents } from "../lib/accents.ts";
 import { libelleProduit, libelleZone, nomCategorie, nomMarque, urlFiche } from "../lib/format.ts";
+import { typeProduit } from "../lib/produits.ts";
 import { listeRappels, type Filtres } from "../lib/requetes.ts";
 
 const xml = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
@@ -22,6 +23,7 @@ export const GET: APIRoute = async ({ url, site }) => {
     categorie: slug(u.get("categorie")),
     risque: slug(u.get("risque")),
     marque: slug(u.get("marque")),
+    produit: typeProduit(u.get("produit") ?? "")?.slug,
     enseigne: slug(u.get("enseigne")),
     departement: dep,
     localSeulement: u.get("local") === "1" && !!dep,
@@ -36,6 +38,7 @@ export const GET: APIRoute = async ({ url, site }) => {
   const morceaux = [
     filtres.categorie && nomCategorie(filtres.categorie),
     filtres.marque && `marque ${filtres.marque}`,
+    filtres.produit && typeProduit(filtres.produit)?.nom.toLowerCase(),
     filtres.enseigne && `enseigne ${filtres.enseigne}`,
     dep && `département ${dep}`,
     filtres.etablissement && `établissement ${filtres.etablissement}`,

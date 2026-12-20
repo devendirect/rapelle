@@ -1,0 +1,108 @@
+---
+// Page d'un type de produit (« rappel merguez ») : répond d'abord à la question
+// « y a-t-il un rappel en ce moment ? », datée, puis donne l'historique, les
+// risques, les marques et les enseignes. Liste des types : lib/produits.ts.
+import Histogramme from "../../components/Histogramme.astro";
+import PageDetail from "../../components/PageDetail.astro";
+import TypesProduits from "../../components/TypesProduits.astro";
+import Base from "../../layouts/Base.astro";
+import { dateLongue, libelleProduit, nombre, nomMarque, urlFiche } from "../../lib/format.ts";
+import { FAMILLES } from "../../lib/produits.ts";
+import { produit } from "../../lib/requetes.ts";
+
+const slug = Astro.params.slug ?? "";
+const p = await produit(slug);
+if (!p) return new Response(null, { status: 404 });
+const { type: t, dernier } = p;
+
+const aujourdhui = dateLongue(new Date());
+const moisAnnee = aujourdhui.replace(/^\S+ /, "");
+const pluriel = (n: number, un: string, plusieurs: string) => (n > 1 ? plusieurs : un);
+const dOuDe = (mot: string) => (/^[aeiouyhéèêî]/i.test(mot) ? "d'" : "de ");
+
+// Le dernier rappel publié, en clair.
+const marqueDernier = dernier ? nomMarque(dernier.marque, dernier.marqueTexte) : "";
+const marqueConnue = marqueDernier && marqueDernier !== "Sans marque" && marqueDernier !== "Marque non précisée" ? marqueDernier : "";
+const libelleDernier = dernier ? libelleProduit(dernier.libelle) : "";
+const risqueDernier = dernier?.risque ? ` pour un risque ${dOuDe(dernier.risque)}${dernier.risque.replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase())}` : "";
+
+// Phrase de réponse, reprise dans la description : la date, le nombre, le plus récent.
+const etat = p.enCours > 0
+  ? `Au ${aujourdhui}, ${nombre(p.enCours)} ${pluriel(p.enCours, "rappel", "rappels")} ${t.de} ${pluriel(p.enCours, "est", "sont")} en cours en France${p.recents > 0 ? `, dont ${nombre(p.recents)} ${pluriel(p.recents, "publié", "publiés")} ces 3 derniers mois` : ""}.`
+  : `Au ${aujourdhui}, aucun rappel ${t.de} n'est en cours en France.`;
+
+const titrePage = `Rappel ${t.cle} : ${p.enCours > 0 ? `${nombre(p.enCours)} ${pluriel(p.enCours, "rappel", "rappels")} en cours` : "aucun rappel en cours"} (${moisAnnee})`;
+const description = `${etat} ${nombre(p.n)} ${pluriel(p.n, "rappel", "rappels")} ${t.de} depuis ${p.depuis ?? 2021}, avec les risques, les marques et les enseignes concernées.`;
+
+const anneeEnCours = String(new Date().getFullYear());
+const barres = p.parAnnee.map((a) => ({ cle: a.annee, libelle: `${a.annee} (${a.n})`, n: a.n }));
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: `Rappels ${t.de}`,
+  description,
+  inLanguage: "fr-FR",
+  url: new URL(`/produits/${t.slug}`, site).href,
+  ...(dernier ? { dateModified: new Date(dernier.publieLe).toISOString().slice(0, 10) } : {}),
+  isPartOf: { "@id": new URL("/#site", site).href },
+};
+---
+<Base titre={t.nom} titrePage={titrePage} rubrique="produits" ariane={[["Produits", "/produits"], [t.nom]]} description={description} jsonLd={jsonLd}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/produits">Produits</a> / {t.nom}</p>
+      <h1>Rappels {t.de}</h1>
+      <p class="reponse-produit">
+        {etat}
+        {dernier && <> Le plus récent, publié le {dateLongue(dernier.publieLe)}, concerne <a href={urlFiche(dernier.numero)}>«&nbsp;{libelleDernier}&nbsp;»</a>{marqueConnue && ` (${marqueConnue})`}{risqueDernier}.</>}
+      </p>
+      <p class="sous">
+        Pour savoir si votre produit est concerné, comparez le code-barres, le lot et la date de chaque fiche avec
+        l'emballage, ou utilisez le <a href="/scanner">scanner</a>. Produit rappelé chez vous&nbsp;?
+        Voir <a href="/que-faire">que faire</a>.
+      </p>
+    </div>
+  </div>
+  <PageDetail filtre={{ produit: t.slug }} params={{ produit: t.slug }} listeDAbord>
+    <h2>En chiffres</h2>
+    <div class="chiffre"><b>{nombre(p.n)}</b><span>{pluriel(p.n, "rappel", "rappels")} depuis {p.depuis ?? 2021}, dont {nombre(p.enCours)} encore en cours</span></div>
+    {barres.length > 1 && (
+      <>
+        <h3 class="petit-titre">Par année</h3>
+        <Histogramme valeurs={barres} description={barres.map((b) => `${b.n} en ${b.cle}`).join(", ")} />
+        {barres.at(-1)?.cle === anneeEnCours && <p class="note">{anneeEnCours} n'est pas terminée.</p>}
+      </>
+    )}
+    {p.risques.length > 0 && (
+      <>
+        <h3 class="petit-titre">Pour quels risques</h3>
+        <TypesProduits produits={p.risques} risques />
+      </>
+    )}
+    {p.marques.length > 0 && (
+      <>
+        <h3 class="petit-titre">Marques les plus concernées</h3>
+        <p class="types-p num">
+          {p.marques.map((m, i) => <>{i > 0 && ", "}<a href={`/marques/${m.slug}`}>{m.nom}</a> ({nombre(m.n)})</>)}.
+        </p>
+      </>
+    )}
+    {p.enseignes.length > 0 && (
+      <>
+        <h3 class="petit-titre">Enseignes les plus citées</h3>
+        <p class="types-p num">
+          {p.enseignes.map((e, i) => <>{i > 0 && ", "}<a href={`/enseignes/${e.slug}`}>{e.nom}</a> ({nombre(e.n)})</>)}.
+        </p>
+      </>
+    )}
+    <p class="note">
+      {FAMILLES[t.famille]} : voir <a href="/produits">tous les types de produits suivis</a>. Rappelle reconnaît le produit
+      dans le libellé des fiches officielles de RappelConso ; la fiche officielle fait foi.
+    </p>
+  </PageDetail>
+</Base>
+
+<style is:global>
+  .reponse-produit { font-size: 17px; line-height: 1.5; color: var(--encre); max-width: 72ch; margin: 6px 0 8px; }
+</style>

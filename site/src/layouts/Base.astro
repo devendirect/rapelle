@@ -10,7 +10,7 @@ interface Props {
   /** Titre de l'onglet et des résultats de recherche, s'il doit différer du titre de la page. */
   titrePage?: string | undefined;
   description?: string;
-  rubrique?: "rappels" | "categories" | "risques" | "marques" | "enseignes" | "carte" | "pres" | "scanner" | "mes-produits" | undefined;
+  rubrique?: "rappels" | "categories" | "produits" | "risques" | "marques" | "enseignes" | "carte" | "pres" | "scanner" | "mes-produits" | undefined;
   recherche?: string | undefined;
   /** Page de résultats d'une recherche : Matomo la compte comme recherche interne, avec le nombre de résultats. */
   mesureRecherche?: { mot: string; resultats: number; corrigee: boolean } | undefined;
@@ -69,6 +69,7 @@ const NAV = [
 ] as const;
 const EXPLORER = [
   ["categories", "/categories", "Catégories"],
+  ["produits", "/produits", "Produits"],
   ["risques", "/risques", "Risques"],
   ["marques", "/marques", "Marques"],
   ["enseignes", "/enseignes", "Enseignes"],

@@ -30,6 +30,7 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 
 - [Rappels en cours](${lien("/rappels")}) : liste filtrable par département, catégorie, risque, enseigne et période ; recherche par nom, marque ou code-barres (${lien("/rappels")}?q=…).
 - [Catégories](${lien("/categories")}) : alimentation, bébés et enfants, véhicules, maison, appareils électriques…
+- [Rappels par type de produit](${lien("/produits")}) : une page par produit souvent rappelé (${lien("/produits/merguez")}, poulet, fromage au lait cru, saumon, jouets, produits pour bébé…). Chacune commence par une phrase datée : combien de rappels sont en cours, et le plus récent.
 - [Risques](${lien("/risques")}) : Listeria, salmonelle, allergènes non déclarés, botulisme… expliqués simplement, avec les rappels liés.
 - [Marques](${lien("/marques")}) et [enseignes](${lien("/enseignes")}) : les rappels par marque et par magasin.
 - [Carte des rappels locaux](${lien("/carte")}) : nombre de rappels limités à un département, rapporté à la population.

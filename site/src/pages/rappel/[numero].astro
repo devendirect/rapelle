@@ -1,5 +1,6 @@
 ---
 import Annonce from "../../components/Annonce.astro";
+import { typesDeFiche } from "../../lib/produits.ts";
 import IconeConsigne from "../../components/IconeConsigne.astro";
 import { annonceActive } from "../../lib/config.ts";
 import { urlVignette } from "../../lib/vignettes.ts";
@@ -265,6 +266,8 @@ const descriptionPage = couper(
     .join(" "),
   200,
 );
+// Pages « tous les rappels de merguez » du même type de produit (au plus deux, du plus précis au plus général).
+const typesProduit = typesDeFiche(f.libelle, f.modeles, f.categorie).slice(0, 2);
 ---
 <Base titre={titre} titrePage={titrePage} image={images[0]} jsonLd={jsonLd} ariane={[[nomCategorie(f.categorie), `/categories/${f.categorie}`], [titre]]} description={descriptionPage}>
   <div class="titre">
@@ -279,6 +282,11 @@ const descriptionPage = couper(
         {consigneResume && ` ${consigneResume}`}
         {" "}<span class="num" style="white-space:nowrap">Fiche {f.numero}.</span>
       </p>
+      {typesProduit.length > 0 && (
+        <p class="meta types-fiche">
+          {typesProduit.map((t, i) => <>{i > 0 && " · "}<a href={`/produits/${t.slug}`}>Tous les rappels {t.de}</a></>)}
+        </p>
+      )}
     </div>
     <div class:list={["etat", etat.classe]} role="status">
       <svg viewBox="0 0 26 26" aria-hidden="true">

@@ -5,6 +5,7 @@ import Pagination from "../components/Pagination.astro";
 import Base from "../layouts/Base.astro";
 import { nombre, nomCategorie, nomSousCategorie, numeroAgrement } from "../lib/format.ts";
 import { corriger } from "../lib/orthographe.ts";
+import { typeProduit } from "../lib/produits.ts";
 import { departements, enseignes, listeRappels, risques, TAILLE_PAGE, type Filtres } from "../lib/requetes.ts";
 
 // ------------------------------------------------------------ lecture des paramètres
@@ -20,6 +21,7 @@ const filtres: Filtres = {
   sousCategorie: u.get("type") || undefined,
   risque: u.get("risque") || undefined,
   marque: u.get("marque") || undefined,
+  produit: typeProduit(u.get("produit") ?? "")?.slug,
   enseigne: u.get("enseigne") || undefined,
   etablissement: /^(\d{2}|2A|2B)\d{6}$/.test(u.get("etablissement") ?? "") ? u.get("etablissement")! : undefined,
   departement: u.get("dep") || undefined,
@@ -83,6 +85,7 @@ if (filtres.categorie) actifs.push([nomCategorie(filtres.categorie), avec({ cate
 if (filtres.sousCategorie) actifs.push([nomSousCategorie(nomType ?? filtres.sousCategorie), avec({ type: null })]);
 if (filtres.risque) actifs.push([nomRisque ?? filtres.risque, avec({ risque: null })]);
 if (filtres.marque) actifs.push([`Marque : ${filtres.marque}`, avec({ marque: null })]);
+if (filtres.produit) actifs.push([`Produit : ${typeProduit(filtres.produit)?.nom ?? filtres.produit}`, avec({ produit: null })]);
 if (filtres.enseigne) actifs.push([`${nomEnseigne}`, avec({ enseigne: null })]);
 if (filtres.etablissement) actifs.push([`Établissement ${numeroAgrement(filtres.etablissement)}`, avec({ etablissement: null })]);
 if (filtres.departement) {

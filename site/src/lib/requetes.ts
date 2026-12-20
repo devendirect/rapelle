@@ -3,6 +3,7 @@
 // répercute ici.
 import { ligne, lignes } from "./db.ts";
 import { changements } from "./historique.ts";
+import { motifSql, SEUIL_PAGE_PRODUIT, TYPES_PRODUITS, typeProduit, typesDeFiche, type TypeProduit } from "./produits.ts";
 
 // ------------------------------------------------------------------ types
 
@@ -46,6 +47,8 @@ export interface Filtres {
   /** Seulement les rappels locaux ou régionaux (sans les ventes nationales), dans le département s'il est donné. */
   localSeulement?: boolean | undefined;
   periode: "7j" | "30j" | "12m" | "tout";
+  /** Type de produit (lib/produits.ts), reconnu dans le libellé et les modèles. */
+  produit?: string | undefined;
   q?: string | undefined;
   tri: "recent" | "limite";
   page: number;
@@ -90,6 +93,24 @@ const JOINTURES_RESUME = `
 // Même expression que l'index fiche_recherche_trgm_idx (migration 0008).
 const TEXTE_CHERCHE = `sans_accents(coalesce(f.libelle, '') || ' ' || coalesce(f.modeles_ou_references, '') || ' ' || coalesce(f.marque_texte, ''))`;
 
+// Texte où l'on reconnaît un type de produit : libellé et modèles, sans la marque.
+const TEXTE_PRODUIT = `sans_accents(coalesce(f.libelle, '') || ' ' || coalesce(f.modeles_ou_references, ''))`;
+
+/**
+ * Condition SQL d'un type de produit ; `p` ajoute un paramètre et renvoie sa référence.
+ * `texte` et `categorie` : expressions du texte cherché et du slug de catégorie.
+ */
+function conditionProduit(t: TypeProduit, p: (valeur: unknown) => string, texte = TEXTE_PRODUIT, categorie = "c.slug"): string {
+  const regles = t.regles.map((r) => {
+    const morceaux = [`${texte} ~ ${p(motifSql(r.mots))}`];
+    if (r.dans) morceaux.push(`${categorie} = ANY(${p(r.dans)}::text[])`);
+    if (r.hors) morceaux.push(`${categorie} <> ALL(${p(r.hors)}::text[])`);
+    return `(${morceaux.join(" AND ")})`;
+  });
+  const sauf = t.sauf ? ` AND NOT ${texte} ~ ${p(motifSql(t.sauf))}` : "";
+  return `((${regles.join(" OR ")})${sauf})`;
+}
+
 type CleFiltre = "statut" | "categorie" | "sousCategorie" | "risque";
 
 /** Rubriques fourre-tout (« Autre risque », « Autres ») : toujours en fin de classement. */
@@ -120,6 +141,8 @@ function conditions(f: Filtres, sauf?: CleFiltre): { where: string; params: unkn
     clauses.push(`EXISTS (SELECT 1 FROM fiche_risque fr JOIN risque r ON r.id = fr.risque_id WHERE fr.fiche_id = f.id AND r.slug = ${p(f.risque)})`);
   }
   if (f.marque) clauses.push(`m.slug = ${p(f.marque)}`);
+  const type = f.produit ? typeProduit(f.produit) : undefined;
+  if (type) clauses.push(conditionProduit(type, p));
   if (f.etablissement) clauses.push(`f.agrements @> ARRAY[${p(f.etablissement)}]::text[]`);
   if (f.enseigne) {
     clauses.push(`EXISTS (SELECT 1 FROM fiche_enseigne fe JOIN enseigne e ON e.id = fe.enseigne_id WHERE fe.fiche_id = f.id AND e.slug = ${p(f.enseigne)})`);
@@ -1096,4 +1119,102 @@ export async function enseigne(slug: string) {
 
 export async function departements(): Promise<{ code: string; nom: string }[]> {
   return lignes(`SELECT code, nom FROM departement ORDER BY (code ~ '^9[78]'), code`);
+}
+
+// ------------------------------------------------------------ types de produits
+
+export interface ChiffresProduit {
+  slug: string;
+  n: number;
+  enCours: number;
+  dernier: Date | null;
+}
+
+// Les chiffres de l'index changent une fois par jour (ingestion du matin) : gardés une heure en mémoire,
+// car /produits et le plan du site les demandent souvent et le calcul lit toutes les fiches.
+let cacheProduits: { le: number; chiffres: ChiffresProduit[] } | null = null;
+const DUREE_CACHE_PRODUITS = 60 * 60 * 1000;
+
+/**
+ * Chiffres de tous les types de produits. Les fiches sont lues une fois et les types reconnus en
+ * JavaScript (typesDeFiche, la même règle que les liens des fiches) : beaucoup plus rapide que
+ * 42 expressions régulières par fiche dans PostgreSQL.
+ */
+export async function chiffresProduits(): Promise<ChiffresProduit[]> {
+  if (cacheProduits && Date.now() - cacheProduits.le < DUREE_CACHE_PRODUITS) return cacheProduits.chiffres;
+  const fiches = await lignes<{ libelle: string; modeles: string | null; categorie: string; statut: string; publie: Date }>(
+    `SELECT f.libelle, f.modeles_ou_references AS modeles, c.slug AS categorie, f.statut, f.date_publication AS publie
+     FROM fiche f JOIN categorie c ON c.id = f.categorie_id WHERE f.presente_dans_source`,
+  );
+  const parType = new Map<string, ChiffresProduit>(TYPES_PRODUITS.map((t) => [t.slug, { slug: t.slug, n: 0, enCours: 0, dernier: null }]));
+  for (const f of fiches) {
+    for (const t of typesDeFiche(f.libelle, f.modeles, f.categorie)) {
+      const c = parType.get(t.slug)!;
+      c.n++;
+      if (f.statut === "en_cours") c.enCours++;
+      if (!c.dernier || f.publie > c.dernier) c.dernier = f.publie;
+    }
+  }
+  const chiffres = [...parType.values()];
+  cacheProduits = { le: Date.now(), chiffres };
+  return chiffres;
+}
+
+/** Page d'un type de produit : chiffres, dernier rappel, répartitions. Null sous le seuil de publication. */
+export async function produit(slug: string) {
+  const t = typeProduit(slug);
+  if (!t) return null;
+  const params: unknown[] = [];
+  const p = (valeur: unknown) => {
+    params.push(valeur);
+    return `$${params.length}`;
+  };
+  const where = `WHERE f.presente_dans_source AND ${conditionProduit(t, p)}`;
+  const [chiffres, parAnnee, risques, marques, enseignes, dernier] = await Promise.all([
+    ligne<{ n: number; enCours: number; recents: number; depuis: string | null }>(
+      `SELECT count(*)::int AS n, count(*) FILTER (WHERE f.statut = 'en_cours')::int AS "enCours",
+              count(*) FILTER (WHERE f.statut = 'en_cours' AND f.date_publication >= now() - interval '3 months')::int AS recents,
+              to_char(min(f.date_publication), 'YYYY') AS depuis
+       ${JOINTURES_RESUME} ${where}`,
+      params,
+    ),
+    lignes<{ annee: string; n: number }>(
+      `WITH r AS (SELECT f.date_publication AS d ${JOINTURES_RESUME} ${where})
+       SELECT a::text AS annee, (SELECT count(*) FROM r WHERE extract(year FROM r.d) = a)::int AS n
+       FROM generate_series((SELECT extract(year FROM min(d))::int FROM r), extract(year FROM now())::int) a ORDER BY 1`,
+      params,
+    ),
+    lignes<Repartition>(
+      `SELECT r.slug, r.libelle AS nom, count(*)::int AS n, 0 AS "enCours"
+       ${JOINTURES_RESUME} JOIN fiche_risque fr ON fr.fiche_id = f.id JOIN risque r ON r.id = fr.risque_id
+       ${where} GROUP BY 1, 2 ORDER BY r.slug IN (${FOURRE_TOUT}), 3 DESC LIMIT 4`,
+      params,
+    ),
+    lignes<Repartition>(
+      `SELECT m.slug, m.nom, count(*)::int AS n, count(*) FILTER (WHERE f.statut = 'en_cours')::int AS "enCours"
+       ${JOINTURES_RESUME} ${where} AND m.slug IS NOT NULL GROUP BY 1, 2 HAVING count(*) >= 2 ORDER BY 3 DESC, 2 LIMIT 5`,
+      params,
+    ),
+    lignes<Repartition>(
+      `SELECT e.slug, e.nom, count(*)::int AS n, count(*) FILTER (WHERE f.statut = 'en_cours')::int AS "enCours"
+       ${JOINTURES_RESUME} JOIN fiche_enseigne fe ON fe.fiche_id = f.id JOIN enseigne e ON e.id = fe.enseigne_id AND e.type = 'enseigne'
+       ${where} GROUP BY 1, 2 HAVING count(*) >= 2 ORDER BY 3 DESC, 2 LIMIT 5`,
+      params,
+    ),
+    ligne<RappelResume>(`SELECT ${COLONNES_RESUME} ${JOINTURES_RESUME} ${where} ORDER BY f.date_publication DESC LIMIT 1`, params),
+  ]);
+  const n = chiffres?.n ?? 0;
+  if (n < SEUIL_PAGE_PRODUIT) return null;
+  return {
+    type: t,
+    n,
+    enCours: chiffres?.enCours ?? 0,
+    recents: chiffres?.recents ?? 0,
+    depuis: chiffres?.depuis ?? null,
+    parAnnee,
+    risques,
+    marques,
+    enseignes,
+    dernier,
+  };
 }
