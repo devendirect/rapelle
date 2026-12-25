@@ -5,18 +5,22 @@ import TypesProduits from "../../components/TypesProduits.astro";
 import Base from "../../layouts/Base.astro";
 import { dateLongue, nombre } from "../../lib/format.ts";
 import { marque } from "../../lib/requetes.ts";
+import { description as descriptionCourte, phrase, resume } from "../../lib/resume.ts";
 
 const slug = Astro.params.slug ?? "";
 const m = await marque(slug);
 if (!m) return new Response(null, { status: 404 });
+const res = await resume("marque", slug, "tout");
+const reponse = res ? phrase("marque", m.nom, res) : null;
 const anneeEnCours = String(new Date().getFullYear());
 const barres = m.parAnnee.map((a) => ({ cle: a.annee, libelle: `${a.annee} (${a.n})`, n: a.n }));
 ---
-<Base titre={m.nom} rubrique="marques" ariane={[["Marques", "/marques"], [m.nom]]} description={`${m.nom} : ${m.n} rappels de produits depuis ${m.depuis ?? 2021}, dont ${m.enCours} en cours.`}>
+<Base titre={m.nom} rubrique="marques" ariane={[["Marques", "/marques"], [m.nom]]} description={reponse ? descriptionCourte(reponse) : `${m.nom} : ${m.n} rappels de produits depuis ${m.depuis ?? 2021}, dont ${m.enCours} en cours.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href={`/marques?lettre=${m.nom.normalize("NFD").charAt(0).toUpperCase()}`}>Marques</a> / {m.nom}</p>
       <h1>{m.nom}{m.distributeur && <span class="mdd-t">marque de distributeur</span>}</h1>
+      {reponse && <p class="reponse-page">{reponse}</p>}
       <p class="sous">
         Tous les rappels de produits vendus sous cette marque.
         {m.distributeur && <> Vendue chez <a href={`/enseignes/${m.distributeurSlug}`}>{m.distributeur}</a>.</>}

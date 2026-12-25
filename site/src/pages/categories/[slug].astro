@@ -6,6 +6,7 @@ import Parts from "../../components/Parts.astro";
 import Base from "../../layouts/Base.astro";
 import { nombre, nomCategorie, nomSousCategorie, pourcent } from "../../lib/format.ts";
 import { categories, parMoisCategorie, risquesDeCategorie, sousCategories } from "../../lib/requetes.ts";
+import { description as descriptionCourte, phrase, resume } from "../../lib/resume.ts";
 
 const slug = Astro.params.slug ?? "";
 const [liste, sous, risquesCat, parMois] = await Promise.all([categories(), sousCategories(slug), risquesDeCategorie(slug), parMoisCategorie(slug)]);
@@ -14,15 +15,18 @@ const barres = parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.sl
 const cat = liste.find((c) => c.slug === slug);
 if (!cat) return new Response(null, { status: 404 });
 const nom = nomCategorie(slug);
+const res = await resume("categorie", slug, "12m");
+const reponse = res ? phrase("categorie", nom, res) : null;
 // Un type qui fait presque tout le volume : une phrase dit mieux qu'une liste.
 const dominant = sous[0] && cat.n > 0 && sous[0].n / cat.n >= 0.8 ? sous[0] : null;
 const lienType = (s: string) => `/rappels?categorie=${slug}&type=${s}&periode=12m&statut=tous`;
 ---
-<Base titre={nom} rubrique="categories" ariane={[["Catégories", "/categories"], [nom]]} description={`Rappels de produits : ${nom.toLowerCase()}. ${cat.enCours} rappels en cours sur 12 mois.`}>
+<Base titre={nom} rubrique="categories" ariane={[["Catégories", "/categories"], [nom]]} description={reponse ? descriptionCourte(reponse) : `Rappels de produits : ${nom.toLowerCase()}. ${cat.enCours} rappels en cours sur 12 mois.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/categories">Catégories</a> / {nom}</p>
       <h1 class="h1-icone"><IconeCategorie slug={slug} taille={34} />{nom}</h1>
+      {reponse && <p class="reponse-page">{reponse}</p>}
       <p class="sous">Les rappels de ces 12 derniers mois, les plus récents d'abord.</p>
       {sous.length > 1 && (
         <div class="raccourcis" aria-label="Types de produits">

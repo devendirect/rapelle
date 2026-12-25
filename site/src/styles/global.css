@@ -163,6 +163,8 @@ footer.pied .source p { max-width: 90ch; }
 .page-tete h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; font-stretch: 78%; letter-spacing: -.01em; text-wrap: balance; }
 @media (min-width: 1100px) { .page-tete h1 { font-size: 30px; } }
 .page-tete .sous { margin: 4px 0 0; color: var(--texte); max-width: 90ch; }
+/* Phrase calculée en tête des pages marque, enseigne, catégorie et risque (lib/resume.ts). */
+.reponse-page { font-size: 17px; line-height: 1.5; color: var(--encre); max-width: 75ch; margin: 6px 0 4px; }
 
 .deux { flex: 1; display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
 .deux > * { min-width: 0; }

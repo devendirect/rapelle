@@ -121,7 +121,8 @@ export function nomCategorie(slug: string): string {
 }
 
 export function nomSousCategorie(nom: string): string {
-  return capitaliser(nom.replace(/\s*\(.*\)$/, ""));
+  // La source écrit « equipements » sans accent (trois sous-catégories).
+  return capitaliser(nom.replace(/\s*\(.*\)$/, "").replace(/\bequipement/gi, "équipement"));
 }
 
 /** Identifiant de fiche dans l'adresse : « sr/03006/26 » → « sr_03006_26 ». */

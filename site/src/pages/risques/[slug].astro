@@ -5,6 +5,7 @@ import Parts from "../../components/Parts.astro";
 import Base from "../../layouts/Base.astro";
 import { nombre, nomSousCategorie } from "../../lib/format.ts";
 import { departements, risque } from "../../lib/requetes.ts";
+import { description as descriptionCourte, phrase, resume } from "../../lib/resume.ts";
 import { EN_CLAIR, FAMILLES } from "../../lib/risques-en-clair.ts";
 
 const slug = Astro.params.slug ?? "";
@@ -27,12 +28,15 @@ const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août"
 const barres = r.parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.slice(5)) - 1] ?? m.mois, n: m.n }));
 // Risque rare : rien sur 12 mois, on montre l'historique depuis 2021.
 const rare = r.n === 0;
+const res = await resume("risque", slug, rare ? "tout" : "12m");
+const reponse = res ? phrase("risque", r.nom, res) : null;
 ---
-<Base titre={r.nom} rubrique="risques" ariane={[["Risques", "/risques"], [r.nom]]} description={rare ? `${r.nom} : ${r.depuis2021} rappels de produits depuis 2021.` : `${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
+<Base titre={r.nom} rubrique="risques" ariane={[["Risques", "/risques"], [r.nom]]} description={reponse ? descriptionCourte(reponse) : rare ? `${r.nom} : ${r.depuis2021} rappels de produits depuis 2021.` : `${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/risques">Risques</a> / {r.nom}</p>
       <h1>{r.nom}</h1>
+      {reponse && <p class="reponse-page">{reponse}</p>}
       <p class="sous">{clair?.resume ?? famille?.nom}</p>
     </div>
     <form class="dep-risque" action="/rappels" method="get">

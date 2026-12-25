@@ -5,11 +5,14 @@ import Parts from "../../components/Parts.astro";
 import Base from "../../layouts/Base.astro";
 import { nombre } from "../../lib/format.ts";
 import { enseigne, listeRappels } from "../../lib/requetes.ts";
+import { description as descriptionCourte, phrase, resume } from "../../lib/resume.ts";
 
 const slug = Astro.params.slug ?? "";
 const e = await enseigne(slug);
 if (!e || !e.chiffres) return new Response(null, { status: 404 });
 const c = e.chiffres;
+const res = await resume("enseigne", slug, "12m");
+const reponse = res ? phrase("enseigne", e.nom, res) : null;
 const dep = Astro.url.searchParams.get("dep") ?? "";
 // Sans département choisi, on montre les derniers rappels locaux de toute la
 // France : chaque ligne indique son lieu.
@@ -20,11 +23,12 @@ const pct = (n: number) => (n * 100) / Math.max(1, c.n);
 const depChoisi = e.departements.find((d) => d.code === dep);
 const nomDep = depChoisi?.nom;
 ---
-<Base titre={e.nom} rubrique="enseignes" ariane={[["Enseignes", "/enseignes"], [e.nom]]} description={`Produits rappelés vendus chez ${e.nom} : ${c.n} rappels en 12 mois. Choisissez votre département pour voir vos magasins.`}>
+<Base titre={e.nom} rubrique="enseignes" ariane={[["Enseignes", "/enseignes"], [e.nom]]} description={reponse ? descriptionCourte(reponse) : `Produits rappelés vendus chez ${e.nom} : ${c.n} rappels en 12 mois. Choisissez votre département pour voir vos magasins.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/enseignes">Enseignes</a> / {e.nom}</p>
       <h1>{e.nom}</h1>
+      {reponse && <p class="reponse-page">{reponse}</p>}
       <p class="sous">Les produits rappelés vendus dans au moins un magasin {e.nom}. Choisissez votre département pour voir les rappels de vos magasins.</p>
     </div>
   </div>
