@@ -5,9 +5,11 @@ import ListeRappels from "../components/ListeRappels.astro";
 import Tendance from "../components/Tendance.astro";
 import Base from "../layouts/Base.astro";
 import { dateCourte, nombre, nomCategorie } from "../lib/format.ts";
+import { anneeBilanRecent } from "../lib/bilan.ts";
 import { accueil } from "../lib/requetes.ts";
 
 const { prioritaires, nbPrioritaires, derniers, recents, depuis, categories, risquesAlim } = await accueil();
+const anneeBilan = anneeBilanRecent();
 const RACCOURCIS = [
   ["Listeria", "/rappels?risque=listeria-monocytogenes"],
   ["Salmonelle", "/rappels?risque=salmonella"],
@@ -98,6 +100,7 @@ const jsonLd = {
           ))}
         </ul>
         <p class="note">Rappels alimentaires des 30 derniers jours. La courbe montre les 12 dernières périodes de 30 jours ; le point, celle-ci.</p>
+        <p class="note"><a href={`/bilan/${anneeBilan}`}>Le bilan des rappels {anneeBilan}</a>&nbsp;: risques, catégories, marques, enseignes et incidents de l'année.</p>
       </section>
       <Annonce emplacement="accueil" />
     </div>

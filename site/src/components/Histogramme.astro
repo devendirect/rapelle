@@ -1,17 +1,18 @@
 ---
 // Barres par mois (12 derniers mois) ou par année ; la dernière période, en
-// cours, est en clair.
+// cours, est en clair (sauf si `enCours` est faux : année terminée d'un bilan).
 interface Props {
   valeurs: { cle: string; libelle: string; n: number }[];
   description: string;
+  enCours?: boolean;
 }
-const { valeurs, description } = Astro.props;
+const { valeurs, description, enCours = true } = Astro.props;
 const max = Math.max(1, ...valeurs.map((v) => v.n));
 const colonnes = `repeat(${valeurs.length}, 1fr)`;
 ---
 <div class="histo-barres" style={`grid-template-columns:${colonnes}`} role="img" aria-label={description}>
   {valeurs.map((v, i) => (
-    <i class:list={{ courant: i === valeurs.length - 1 }} style={`height:${Math.max(4, Math.round((v.n * 100) / max))}%`} title={`${v.libelle} : ${v.n}`}></i>
+    <i class:list={{ courant: enCours && i === valeurs.length - 1 }} style={`height:${Math.max(4, Math.round((v.n * 100) / max))}%`} title={`${v.libelle} : ${v.n}`}></i>
   ))}
 </div>
 <div class="histo-mois" style={`grid-template-columns:${colonnes}`}>

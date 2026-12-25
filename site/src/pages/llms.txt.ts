@@ -4,9 +4,11 @@ import type { APIRoute } from "astro";
 import { ligne } from "../lib/db.ts";
 import { dateLongue, nombre, urlFiche } from "../lib/format.ts";
 import { derniereMiseAJour } from "../lib/requetes.ts";
+import { anneeBilanRecent } from "../lib/bilan.ts";
 
 export const GET: APIRoute = async ({ site }) => {
   const base = site ?? new URL("https://rappelle.fr");
+  const derniereAnnee = anneeBilanRecent();
   const lien = (chemin: string) => new URL(chemin, base).href;
   const [total, maj, derniere] = await Promise.all([
     ligne<{ n: number; enCours: number }>(
@@ -36,10 +38,12 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 - [Rappels par département](${lien("/departements")}) : une page par département (${lien("/departements/973-guyane")}). Elle commence par une phrase datée : rappels en cours propres au département, à sa région, puis nationaux. Elle cite aussi les établissements du département qui ont fabriqué des produits rappelés et les enseignes concernées.
 - [Carte des rappels locaux](${lien("/carte")}) : nombre de rappels limités à un département, rapporté à la population.
 - [Près de chez moi](${lien("/pres-de-chez-moi")}) : les rappels en cours dans les magasins d'une commune.
+- [Bilans annuels](${lien("/bilan")}) : une page par année depuis 2021 (${lien(`/bilan/${derniereAnnee}`)}), avec des chiffres calculés par Rappelle : nombre de rappels et écart avec l'année d'avant, risques en alimentation (dont la part de la Listeria), catégories, marques, enseignes, incidents qui ont donné le plus de fiches. Chaque page commence par une réponse datée et une liste « À retenir ».
 
 ## Données
 
 - [Flux RSS](${lien("/flux.xml")}) : les derniers rappels, filtrables avec les mêmes paramètres que la liste (${lien("/flux.xml?categorie=alimentation")}).
+- Données des bilans en CSV, une ligne par fiche avec la marque et les enseignes reconnues : ${lien(`/bilan/${derniereAnnee}.csv`)} (Licence Ouverte 2.0).
 - [Plan du site](${lien("/sitemap.xml")}) : toutes les fiches, avec leur date de mise à jour.
 
 ## À propos

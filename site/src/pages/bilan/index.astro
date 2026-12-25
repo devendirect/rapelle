@@ -1,0 +1,53 @@
+---
+// Liste des bilans annuels, du plus récent au plus ancien, avec le total de chaque année.
+import Base from "../../layouts/Base.astro";
+import { anneeCourante, bilanIndexable, resumeAnnees } from "../../lib/bilan.ts";
+import { dateLongue, nombre, pourcent } from "../../lib/format.ts";
+
+const annees = (await resumeAnnees()).filter((a) => a.annee >= 2021).reverse();
+const derniere = annees.find((a) => a.complete);
+const courante = anneeCourante();
+const description = derniere
+  ? `Bilans annuels des rappels de produits en France depuis 2021 : ${nombre(derniere.total)} rappels en ${derniere.annee}. Risques, catégories, marques, enseignes et incidents de chaque année, données en CSV.`
+  : "Bilans annuels des rappels de produits en France depuis 2021.";
+---
+<Base titre="Bilans annuels des rappels" titrePage="Bilan des rappels de produits en France, année par année" ariane={[["Bilans"]]} description={description}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Bilans</p>
+      <h1>Bilans annuels des rappels de produits</h1>
+      <p class="sous">
+        Pour chaque année depuis 2021&nbsp;: combien de rappels, pour quels risques, quelles catégories, marques et enseignes,
+        et les incidents qui ont donné le plus de fiches. Calculés par Rappelle sur les fiches de RappelConso (DGCCRF).
+      </p>
+    </div>
+  </div>
+  <section class="rubrique liste-bilans" aria-label="Années">
+    <ul>
+      {annees.map((a) => (
+        <li>
+          <a href={`/bilan/${a.annee}`}>
+            <b>{a.annee}</b>
+            <span class="num">{nombre(a.total)} rappels{!a.complete && ` au ${dateLongue(new Date())} (provisoire)`}</span>
+            <span class="num sec">
+              dont {nombre(a.alimentation)} en alimentation
+              {a.alimentation > 0 && <> · Listeria dans {pourcent((a.listeriaAlim * 100) / a.alimentation)} des rappels alimentaires</>}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    {!bilanIndexable(courante) && <p class="note">Le bilan {courante} commence tout juste&nbsp;: quelques semaines de chiffres seulement.</p>}
+  </section>
+</Base>
+
+<style is:global>
+  .liste-bilans { margin-bottom: 14px; }
+  .liste-bilans ul { list-style: none; margin: 0; padding: 0; }
+  .liste-bilans a { display: grid; grid-template-columns: 4em 1fr; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--texte); }
+  .liste-bilans li:first-child a { border-top: 0; }
+  .liste-bilans a:hover { background: var(--tint); }
+  .liste-bilans b { grid-row: span 2; font-size: 22px; color: var(--main); font-stretch: 80%; }
+  .liste-bilans span { color: var(--encre); font-weight: 600; }
+  .liste-bilans .sec { color: var(--second); font-weight: 400; font-size: 14px; }
+</style>

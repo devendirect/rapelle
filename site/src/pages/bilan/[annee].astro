@@ -1,0 +1,342 @@
+---
+// Bilan d'une année (« rappels de produits en 2026 : le bilan ») : des chiffres que la
+// fiche officielle ne donne pas, calculés sur toutes les fiches de l'année et comparés à
+// l'année d'avant. En tête, une réponse datée et des phrases « à retenir » qui se citent
+// telles quelles ; en fin de page, la méthode et le fichier CSV.
+import Histogramme from "../../components/Histogramme.astro";
+import Base from "../../layouts/Base.astro";
+import { anneesDisponibles, bilan, bilanIndexable } from "../../lib/bilan.ts";
+import { dateCourte, dateLongue, nombre, nomCategorie, nomEtablissement, numeroAgrement, pourcent, urlEtablissement } from "../../lib/format.ts";
+
+const annee = Number(Astro.params.annee);
+const b = /^\d{4}$/.test(Astro.params.annee ?? "") ? await bilan(annee) : null;
+if (!b) return new Response(null, { status: 404 });
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const pc = (n: number, total: number) => (total > 0 ? (n * 100) / total : 0);
+const pluriel = (n: number, un: string, plusieurs: string) => (n > 1 ? plusieurs : un);
+/** Écart en % avec l'année d'avant : « +12 % », « −5 % », « stable ». */
+const ecart = (n: number, prec: number): string | null => {
+  if (prec === 0) return null;
+  const e = ((n - prec) * 100) / prec;
+  if (Math.abs(e) < 1) return "stable";
+  return `${e > 0 ? "+" : "−"}${Math.round(Math.abs(e))} %`;
+};
+const sensEcart = (n: number, prec: number) => (prec === 0 || Math.abs(n - prec) * 100 < prec ? "" : n > prec ? "hausse" : "baisse");
+const minuscule = (s: string) => s.replace(/^\p{Lu}(?!\p{Lu}|\.)/u, (c) => c.toLowerCase());
+const dOuDe = (mot: string) => (/^[aeiouyhéèêî]/i.test(mot) ? "d'" : "de ");
+
+const prec = annee - 1;
+const jusquAu = dateLongue(b.jusquAu);
+const periode = b.complete ? `en ${annee}` : `du 1er janvier au ${jusquAu}`;
+const periodePrec = b.complete ? `en ${prec}` : `sur la même période de ${prec}`;
+const ecartTotal = ecart(b.total, b.totalPrec);
+const pcAlim = pc(b.alimentation, b.total);
+const risqueAlim = b.risquesAlim[0];
+const risqueAutre = b.risquesAutres[0];
+const affaire = b.affaires[0];
+const enseigne = b.enseignes[0];
+const moisRecord = b.parMois.reduce((m, x) => (x.n > m.n ? x : m), { mois: 1, n: -1 });
+const jours = b.complete ? (annee % 4 === 0 ? 366 : 365) : Math.round((Date.parse(`${b.jusquAu}T12:00:00Z`) - Date.parse(`${annee}-01-01T12:00:00Z`)) / 86_400_000) + 1;
+const parJour = b.total / Math.max(1, jours);
+
+// Part de la Listeria dans les rappels alimentaires, année par année.
+const anneeListeria = (a: number) => b.annees.find((x) => x.annee === a);
+const partListeria = (a: number) => {
+  const x = anneeListeria(a);
+  return x && x.alimentation > 0 ? (x.listeriaAlim * 100) / x.alimentation : null;
+};
+const listeriaCour = partListeria(annee);
+const listeriaDebut = annee > 2021 ? partListeria(2021) : null;
+
+const nomAffaire = (a: { nom: string | null; agrement: string }) => (a.nom ? nomEtablissement(a.nom) : `l'établissement ${numeroAgrement(a.agrement)}`);
+
+// La réponse en tête, puis les phrases « à retenir » : chacune se suffit à elle-même.
+const comparaison = b.complete ? `à ${prec}` : `à la même période de ${prec}`;
+const evolution = !ecartTotal ? "" : ecartTotal === "stable" ? `, un nombre stable par rapport ${comparaison}` : `, soit ${ecartTotal} par rapport ${comparaison} (${nombre(b.totalPrec)})`;
+const reponse = `${b.complete ? `En ${annee}` : `Du 1er janvier au ${jusquAu}`}, ${nombre(b.total)} rappels de produits ont été publiés en France sur RappelConso${evolution}. L'alimentation en représente ${pourcent(pcAlim)}${
+  risqueAlim ? `, et le premier risque cité y est : ${risqueAlim.nom} (${pourcent(pc(risqueAlim.n, b.alimentation))} des rappels alimentaires)` : ""
+}.`;
+
+const aRetenir: string[] = [];
+aRetenir.push(`${nombre(b.total)} rappels de produits ${periode}, soit ${parJour >= 2 ? `${Math.round(parJour)} par jour` : `${nombre(Math.round(parJour * 7))} par semaine`} en moyenne${ecartTotal ? ` (${ecartTotal} par rapport ${comparaison})` : ""}.`);
+if (risqueAlim) {
+  const evol = risqueAlim.slug === "listeria-monocytogenes" && listeriaCour !== null && listeriaDebut !== null
+    ? `, contre ${pourcent(listeriaDebut)} en 2021`
+    : risqueAlim.nPrec > 0 ? `, contre ${pourcent(pc(risqueAlim.nPrec, b.alimentationPrec))} ${periodePrec}` : "";
+  aRetenir.push(`${risqueAlim.nom} : en cause dans ${pourcent(pc(risqueAlim.n, b.alimentation))} des rappels alimentaires (${nombre(risqueAlim.n)} sur ${nombre(b.alimentation)})${evol}. C'est le premier risque en alimentation.`);
+}
+if (risqueAutre) {
+  aRetenir.push(`Hors alimentation (${nombre(b.autres)} rappels), le premier risque est ${dOuDe(risqueAutre.nom) === "d'" ? "l'" : "le risque de "}${minuscule(risqueAutre.nom)} : ${nombre(risqueAutre.n)} rappels.`);
+}
+if (affaire) {
+  const dates = affaire.premier === affaire.dernier ? `le ${dateLongue(affaire.premier)}` : `entre le ${dateLongue(affaire.premier)} et le ${dateLongue(affaire.dernier)}`;
+  aRetenir.push(`L'incident le plus étendu : ${nombre(affaire.n)} fiches de rappel liées à ${nomAffaire(affaire)}${affaire.commune ? `, à ${affaire.commune}` : ""}, ${dates}.${affaire.risque ? ` Risque principal : ${affaire.risque}.` : ""}`);
+}
+if (enseigne) {
+  aRetenir.push(`${enseigne.nom} est l'enseigne la plus souvent citée parmi les distributeurs : ${nombre(enseigne.n)} rappels, soit ${pourcent(pc(enseigne.n, b.total))} des fiches.`);
+}
+if (moisRecord.n > 0 && b.parMois.length >= 3) {
+  aRetenir.push(`Le mois le plus chargé : ${MOIS[moisRecord.mois - 1]}, avec ${nombre(moisRecord.n)} rappels.`);
+}
+
+const titrePage = b.complete
+  ? `Rappels de produits en ${annee} : le bilan (${nombre(b.total)} rappels, chiffres et tendances)`
+  : `Rappels de produits en ${annee} : bilan provisoire au ${jusquAu}`;
+const description = `${reponse} Risques, catégories, marques, enseignes, incidents de l'année ; données en CSV.`;
+
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const url = new URL(`/bilan/${annee}`, site).href;
+const urlCsv = new URL(`/bilan/${annee}.csv`, site).href;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      headline: b.complete ? `Rappels de produits en ${annee} : le bilan` : `Rappels de produits en ${annee} : bilan provisoire`,
+      description,
+      inLanguage: "fr-FR",
+      url,
+      dateModified: b.jusquAu,
+      author: { "@id": new URL("/#organisation", site).href },
+      publisher: { "@id": new URL("/#organisation", site).href },
+      isPartOf: { "@id": new URL("/#site", site).href },
+      about: { "@type": "Thing", name: "Rappels de produits en France" },
+    },
+    {
+      "@type": "Dataset",
+      name: `Rappels de produits publiés en France en ${annee}`,
+      description: `Une ligne par fiche RappelConso publiée en ${annee}${b.complete ? "" : ` (jusqu'au ${jusquAu})`}, avec la marque et les enseignes normalisées par Rappelle, les risques, les établissements agréés et la zone de vente.`,
+      url,
+      inLanguage: "fr-FR",
+      temporalCoverage: `${annee}-01-01/${b.jusquAu}`,
+      spatialCoverage: { "@type": "Place", name: "France" },
+      license: "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+      isBasedOn: "https://www.data.gouv.fr/datasets/rappelconso-v2-rappels-de-produits",
+      creator: { "@type": "Organization", name: "Rappelle", url: site.href },
+      distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: urlCsv }],
+    },
+  ],
+};
+
+const barres = b.parMois.map((m) => ({ cle: String(m.mois), libelle: MOIS_COURTS[m.mois - 1] ?? "", n: m.n }));
+const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
+---
+<Base titre={`Bilan ${annee}`} titrePage={titrePage} ariane={[["Bilans", "/bilan"], [String(annee)]]} description={description} jsonLd={jsonLd} noindex={!bilanIndexable(annee)}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/bilan">Bilans</a> / {annee}</p>
+      <h1>Rappels de produits en {annee}&nbsp;: {b.complete ? "le bilan" : "bilan provisoire"}</h1>
+      <p class="reponse-bilan">{reponse}</p>
+      <p class="sous">
+        Chiffres calculés par Rappelle sur les {nombre(b.total)} fiches publiées {periode} par la DGCCRF{!b.complete && ", mis à jour chaque jour"}.
+        {" "}<a href="#methode">Méthode</a> · <a href={`/bilan/${annee}.csv`} download>Télécharger les données (CSV)</a>
+      </p>
+    </div>
+  </div>
+
+  <div class="bilan-grille">
+    <section class="rubrique retenir" aria-labelledby="t-retenir">
+      <h2 id="t-retenir">À retenir</h2>
+      <ul>{aRetenir.map((p) => <li>{p}</li>)}</ul>
+    </section>
+
+    <section class="rubrique" aria-labelledby="t-chiffres">
+      <h2 id="t-chiffres">En chiffres</h2>
+      <div class="chiffres-bilan num">
+        <div class="chiffre"><b>{nombre(b.total)}</b><span>rappels{ecartTotal && <> · <em class={sensEcart(b.total, b.totalPrec)}>{ecartTotal}</em></>}</span></div>
+        <div class="chiffre"><b>{nombre(b.alimentation)}</b><span>en alimentation ({pourcent(pcAlim)})</span></div>
+        <div class="chiffre"><b>{nombre(b.marquesDistinctes)}</b><span>marques identifiées</span></div>
+        <div class="chiffre"><b>{nombre(b.etablissementsDistincts)}</b><span>établissements agréés cités</span></div>
+      </div>
+      <h3 class="petit-titre">Rappels par mois</h3>
+      <Histogramme valeurs={barres} enCours={!b.complete} description={`Rappels par mois ${periode} : ${b.parMois.map((m) => `${MOIS[m.mois - 1]} ${m.n}`).join(", ")}`} />
+      <h3 class="petit-titre">Où étaient vendus les produits</h3>
+      <p class="note-bilan">
+        {nombre(b.portee.nationale)} rappels concernaient des produits vendus dans toute la France ({pourcent(pc(b.portee.nationale, b.total))}),
+        {" "}{nombre(b.portee.regionale)} une ou plusieurs régions, {nombre(b.portee.locale)} quelques départements ou magasins
+        {b.portee.non_precisee > 0 && <>, et {nombre(b.portee.non_precisee)} ne précisaient pas la zone de vente</>}.
+        {b.modifiees > 0 && <> {nombre(b.modifiees)} {pluriel(b.modifiees, "fiche a été modifiée", "fiches ont été modifiées")} après leur publication.</>}
+      </p>
+    </section>
+
+    <section class="rubrique" aria-labelledby="t-cat">
+      <h2 id="t-cat">Par catégorie de produits</h2>
+      <table class="tab-bilan num">
+        <thead><tr><th scope="col">Catégorie</th><th scope="col">Rappels</th><th scope="col">Part</th><th scope="col">{b.complete ? `vs ${prec}` : "vs même période"}</th></tr></thead>
+        <tbody>
+          {b.categories.map((c) => (
+            <tr>
+              <th scope="row"><a href={`/categories/${c.slug}`}>{nomCategorie(c.slug)}</a></th>
+              <td>{nombre(c.n)}</td>
+              <td>{pourcent(pc(c.n, b.total))}</td>
+              <td class={sensEcart(c.n, c.nPrec)}>{ecart(c.n, c.nPrec) ?? "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="rubrique" aria-labelledby="t-risques-alim">
+      <h2 id="t-risques-alim">Risques en alimentation</h2>
+      <p class="note-bilan">Part des {nombre(b.alimentation)} rappels alimentaires. Un rappel peut citer plusieurs risques.</p>
+      <table class="tab-bilan num">
+        <thead><tr><th scope="col">Risque</th><th scope="col">Rappels</th><th scope="col">Part</th><th scope="col">{b.complete ? `En ${prec}` : `Même période ${prec}`}</th></tr></thead>
+        <tbody>
+          {b.risquesAlim.map((r) => (
+            <tr>
+              <th scope="row"><a href={`/risques/${r.slug}`}>{r.nom}</a></th>
+              <td>{nombre(r.n)}</td>
+              <td>{pourcent(pc(r.n, b.alimentation))}</td>
+              <td class="sec">{b.alimentationPrec > 0 ? pourcent(pc(r.nPrec, b.alimentationPrec)) : "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    {b.risquesAutres.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-risques-autres">
+        <h2 id="t-risques-autres">Risques des autres produits</h2>
+        <p class="note-bilan">Part des {nombre(b.autres)} rappels hors alimentation&nbsp;: véhicules, jouets, appareils, cosmétiques…</p>
+        <table class="tab-bilan num">
+          <thead><tr><th scope="col">Risque</th><th scope="col">Rappels</th><th scope="col">Part</th><th scope="col">{b.complete ? `En ${prec}` : `Même période ${prec}`}</th></tr></thead>
+          <tbody>
+            {b.risquesAutres.map((r) => (
+              <tr>
+                <th scope="row"><a href={`/risques/${r.slug}`}>{r.nom}</a></th>
+                <td>{nombre(r.n)}</td>
+                <td>{pourcent(pc(r.n, b.autres))}</td>
+                <td class="sec">{b.autresPrec > 0 ? pourcent(pc(r.nPrec, b.autresPrec)) : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    )}
+
+    {b.affaires.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-affaires">
+        <h2 id="t-affaires">Les incidents les plus étendus</h2>
+        <p class="note-bilan">
+          Un même incident donne souvent des dizaines de fiches, une par produit ou par marque. Voici les établissements agréés
+          (d'après la marque de salubrité) à l'origine du plus grand nombre de fiches {periode}.
+        </p>
+        <ol class="affaires num">
+          {b.affaires.map((a) => (
+            <li>
+              <a href={urlEtablissement(a.agrement)}>{a.nom ? nomEtablissement(a.nom) : numeroAgrement(a.agrement)}</a>
+              <span class="aff-n">{nombre(a.n)} fiches</span>
+              <span class="aff-d">
+                {a.commune && `${a.commune} · `}{a.risque && `${a.risque} · `}
+                {a.premier === a.dernier ? dateCourte(a.premier, true) : `${dateCourte(a.premier, true)} → ${dateCourte(a.dernier, true)}`}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+
+    {b.enseignes.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-enseignes">
+        <h2 id="t-enseignes">Enseignes les plus citées</h2>
+        <p class="note-bilan">Enseignes nommées parmi les distributeurs du produit rappelé. Les grandes enseignes vendent plus de références&nbsp;: être cité ne veut pas dire être en cause.</p>
+        <table class="tab-bilan num">
+          <thead><tr><th scope="col">Enseigne</th><th scope="col">Rappels</th><th scope="col">Part</th><th scope="col">{b.complete ? `vs ${prec}` : "vs même période"}</th></tr></thead>
+          <tbody>
+            {b.enseignes.map((e) => (
+              <tr>
+                <th scope="row"><a href={`/enseignes/${e.slug}`}>{e.nom}</a></th>
+                <td>{nombre(e.n)}</td>
+                <td>{pourcent(pc(e.n, b.total))}</td>
+                <td class={sensEcart(e.n, e.nPrec)}>{ecart(e.n, e.nPrec) ?? "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    )}
+
+    {b.marques.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-marques">
+        <h2 id="t-marques">Marques les plus rappelées</h2>
+        <p class="note-bilan">Nombre de fiches par marque, toutes catégories confondues&nbsp;: les constructeurs automobiles publient une fiche par modèle.</p>
+        <table class="tab-bilan num">
+          <thead><tr><th scope="col">Marque</th><th scope="col">Rappels</th><th scope="col">{b.complete ? `En ${prec}` : `Même période ${prec}`}</th></tr></thead>
+          <tbody>
+            {b.marques.map((m) => (
+              <tr>
+                <th scope="row"><a href={`/marques/${m.slug}`}>{m.nom}</a></th>
+                <td>{nombre(m.n)}</td>
+                <td class="sec">{nombre(m.nPrec)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    )}
+
+    <section class="rubrique" aria-labelledby="t-annees">
+      <h2 id="t-annees">Année par année</h2>
+      <table class="tab-bilan num">
+        <thead><tr><th scope="col">Année</th><th scope="col">Rappels</th><th scope="col">Alimentation</th><th scope="col">Listeria (alim.)</th></tr></thead>
+        <tbody>
+          {b.annees.map((a) => (
+            <tr aria-current={a.annee === annee ? "page" : undefined}>
+              <th scope="row">{a.annee === annee ? a.annee : <a href={`/bilan/${a.annee}`}>{a.annee}</a>}{!a.complete && " *"}</th>
+              <td>{nombre(a.total)}</td>
+              <td>{nombre(a.alimentation)}</td>
+              <td>{a.alimentation > 0 ? pourcent((a.listeriaAlim * 100) / a.alimentation) : "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {b.annees.some((a) => !a.complete) && <p class="note">* Année en cours, au {dateLongue(new Date())}.</p>}
+      <p class="note">La colonne Listeria donne la part des rappels alimentaires qui citent la Listeria.</p>
+    </section>
+
+    <section class="rubrique methode" id="methode" aria-labelledby="t-methode">
+      <h2 id="t-methode">Méthode et données</h2>
+      <ul>
+        <li><b>Source</b>&nbsp;: les fiches de <a href="https://rappel.conso.gouv.fr" rel="external">RappelConso</a> (DGCCRF), reprises chaque jour par Rappelle. Licence Ouverte 2.0.</li>
+        <li><b>Ce qui est compté</b>&nbsp;: une fiche de rappel. Une fiche correspond à un produit ou à une marque&nbsp;; un même incident en produit souvent plusieurs.</li>
+        <li><b>Date</b>&nbsp;: la date de publication de la fiche, à l'heure de Paris. {!b.complete && `L'année ${annee} n'est pas terminée : elle est comparée à la même période de ${prec} (du 1er janvier au ${jusquAu.replace(/ \d{4}$/, "")}).`}</li>
+        <li><b>Classements</b>&nbsp;: marques et enseignes reconnues par Rappelle à partir des textes de la fiche&nbsp;; établissements lus dans la marque de salubrité. Les fiches retirées par la source ne sont pas comptées.</li>
+        <li><b>Réutilisation</b>&nbsp;: libre, en citant «&nbsp;Rappelle, d'après RappelConso (DGCCRF)&nbsp;» avec un lien vers cette page.</li>
+      </ul>
+      <p><a class="btn contour" href={`/bilan/${annee}.csv`} download>Télécharger les {nombre(b.total)} fiches de {annee} (CSV)</a></p>
+      {autresAnnees.length > 0 && <p class="note">Autres années&nbsp;: {autresAnnees.map((a, i) => <>{i > 0 && " · "}<a href={`/bilan/${a}`}>{a}</a></>)}</p>}
+    </section>
+  </div>
+</Base>
+
+<style is:global>
+  .reponse-bilan { font-size: 17px; line-height: 1.5; color: var(--encre); max-width: 75ch; margin: 6px 0 8px; }
+  .bilan-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  @media (min-width: 900px) { .bilan-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bilan-grille .retenir, .bilan-grille .methode { grid-column: 1 / -1; } }
+  .retenir ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 95ch; }
+  .retenir li { line-height: 1.5; }
+  .chiffres-bilan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .chiffres-bilan .chiffre { margin: 4px 0 8px; flex-wrap: wrap; }
+  .chiffres-bilan em { font-style: normal; font-weight: 700; }
+  .note-bilan { font-size: 14px; color: var(--second); }
+  .tab-bilan { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .tab-bilan th, .tab-bilan td { padding: 4px 6px; border-top: 1px solid var(--filet); text-align: right; font-weight: 400; }
+  .tab-bilan th:first-child { text-align: left; padding-left: 0; }
+  .tab-bilan thead th { border-top: 0; font-size: 12px; color: var(--second); font-weight: 600; }
+  .tab-bilan tbody td:nth-child(2) { font-weight: 700; color: var(--encre); }
+  .tab-bilan .sec { color: var(--second); }
+  @media (max-width: 480px) { .tab-bilan { font-size: 13px; } .tab-bilan th, .tab-bilan td { padding: 4px 3px; } .tab-bilan th:first-child { overflow-wrap: anywhere; } }
+  .tab-bilan tr[aria-current] { background: var(--tint); }
+  .hausse { color: var(--brique-texte); }
+  .baisse { color: var(--sauge-texte); }
+  .methode .btn { display: inline-flex; }
+  .affaires { margin: 0; padding-left: 1.4em; font-size: 14px; }
+  .affaires li { padding: 4px 0; border-top: 1px solid var(--filet); }
+  .affaires li:first-child { border-top: 0; }
+  .affaires a { font-weight: 600; }
+  .aff-n { margin-left: 8px; font-weight: 700; color: var(--encre); }
+  .aff-d { display: block; color: var(--second); font-size: 13px; }
+  .methode ul { margin: 0 0 10px; padding-left: 1.2em; display: grid; gap: 4px; max-width: 95ch; font-size: 14px; }
+</style>

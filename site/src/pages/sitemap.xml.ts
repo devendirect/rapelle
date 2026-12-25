@@ -3,6 +3,7 @@
 import type { APIRoute } from "astro";
 import { lignes } from "../lib/db.ts";
 import { urlEtablissement, urlFiche } from "../lib/format.ts";
+import { anneesDisponibles, bilanIndexable } from "../lib/bilan.ts";
 import { SEUIL_PAGE_PRODUIT } from "../lib/produits.ts";
 import { chiffresDepartements, chiffresProduits, departementIndexable } from "../lib/requetes.ts";
 
@@ -48,6 +49,9 @@ export const GET: APIRoute = async ({ site }) => {
     url("/carte"),
     url("/scanner"),
     url("/pres-de-chez-moi"),
+    url("/bilan"),
+    // Bilans annuels (celui de l'année en cours à partir du 1er mars).
+    ...anneesDisponibles().filter(bilanIndexable).map((a) => url(`/bilan/${a}`)),
     ...categories.map((c) => url(`/categories/${c.slug}`)),
     ...departements.filter(departementIndexable).map((d) => url(`/departements/${d.slug}`)),
     ...produits.filter((p) => p.n >= SEUIL_PAGE_PRODUIT).map((p) => url(`/produits/${p.slug}`, p.dernier ?? undefined)),
