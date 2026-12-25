@@ -53,17 +53,17 @@ const reponse = `${b.complete ? `En ${ici}` : `Du 1er au ${dateLongue(b.jusquAu)
   risqueAlim ? `, et le premier risque cité y est : ${risqueAlim.nom} (${pourcent(pc(risqueAlim.n, b.alimentation))} des rappels alimentaires)` : ""
 }.`;
 
-const aRetenir: string[] = [];
-if (affaire) aRetenir.push(`L'affaire du mois : ${nombre(affaire.nMois)} fiches liées à ${nomAffaireDansPhrase(affaire)}${affaire.commune && affaire.nom ? ` (${affaire.commune})` : ""}${affaire.risque ? ` (risque : ${risqueDansPhrase(affaire.risque.nom)})` : ""}${affaire.n > affaire.nMois ? `, ${nombre(affaire.n)} fiches en tout` : ""}.`);
+const aRetenir: { fort: string; suite: string }[] = [];
+if (affaire) aRetenir.push({ fort: `L'affaire du mois : ${nombre(affaire.nMois)} fiches`, suite: ` liées à ${nomAffaireDansPhrase(affaire)}${affaire.commune && affaire.nom ? ` (${affaire.commune})` : ""}${affaire.risque ? ` (risque : ${risqueDansPhrase(affaire.risque.nom)})` : ""}${affaire.n > affaire.nMois ? `, ${nombre(affaire.n)} fiches en tout` : ""}.` });
 if (depTop && depTop.n >= 2) {
   // Plusieurs départements à égalité : on les cite ensemble plutôt que d'en désigner un.
   const exaequo = b.departements.filter((d) => d.n === depTop.n).map((d) => nomDep(d.code)?.nom ?? d.code);
   aRetenir.push(exaequo.length === 1
-    ? `Département le plus concerné par des rappels locaux (vente limitée à quelques départements) : ${exaequo[0]} (${depTop.code}), avec ${nombre(depTop.n)} rappels.`
-    : `Départements les plus concernés par des rappels locaux : ${exaequo.slice(0, 3).join(", ")}${exaequo.length > 3 ? ` et ${exaequo.length - 3} autres` : ""}, avec ${nombre(depTop.n)} rappels chacun.`);
+    ? { fort: `${exaequo[0]} (${depTop.code})`, suite: ` est le département le plus concerné par des rappels locaux (vente limitée à quelques départements), avec ${nombre(depTop.n)} rappels.` }
+    : { fort: `${exaequo.slice(0, 3).join(", ")}${exaequo.length > 3 ? ` et ${exaequo.length - 3} autres` : ""}`, suite: ` : les départements les plus concernés par des rappels locaux, avec ${nombre(depTop.n)} rappels chacun.` });
 }
-if (enseigne) aRetenir.push(`${enseigne.nom} est l'enseigne la plus citée parmi les distributeurs : ${nombre(enseigne.n)} rappels, soit ${pourcent(pc(enseigne.n, b.total))} des fiches du mois.`);
-if (b.risquesAutres[0]) aRetenir.push(`Hors alimentation (${nombre(b.autres)} rappels), premier risque : ${b.risquesAutres[0].nom} (${nombre(b.risquesAutres[0].n)}).`);
+if (enseigne) aRetenir.push({ fort: enseigne.nom, suite: ` est l'enseigne la plus citée parmi les distributeurs : ${nombre(enseigne.n)} rappels, soit ${pourcent(pc(enseigne.n, b.total))} des fiches du mois.` });
+if (b.risquesAutres[0]) aRetenir.push({ fort: `Hors alimentation (${nombre(b.autres)} rappels)`, suite: `, premier risque : ${b.risquesAutres[0].nom} (${nombre(b.risquesAutres[0].n)}).` });
 
 const titrePage = b.complete
   ? `Rappels de produits en ${ici} : ${nombre(b.total)} rappels, le bilan du mois`
@@ -104,7 +104,7 @@ const lienMois = ([a, m]: [number, number]) => `/bilan/${a}/${pad(m)}`;
     {aRetenir.length > 0 && (
       <section class="rubrique retenir" aria-labelledby="t-retenir">
         <h2 id="t-retenir">À retenir</h2>
-        <ul>{aRetenir.map((p) => <li>{p}</li>)}</ul>
+        <ul>{aRetenir.map((p) => <li><strong>{p.fort}</strong>{p.suite}</li>)}</ul>
       </section>
     )}
 
@@ -209,7 +209,7 @@ const lienMois = ([a, m]: [number, number]) => `/bilan/${a}/${pad(m)}`;
 
 <style is:global>
   .mois-nav { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; font-weight: 600; }
-  .bilan-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  .bilan-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; align-items: start; }
   @media (min-width: 900px) { .bilan-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bilan-grille .retenir, .bilan-grille .methode { grid-column: 1 / -1; } }
   .retenir ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 95ch; }
   .note-bilan { font-size: 14px; color: var(--second); }
@@ -219,8 +219,7 @@ const lienMois = ([a, m]: [number, number]) => `/bilan/${a}/${pad(m)}`;
   .tab-bilan thead th { border-top: 0; font-size: 12px; color: var(--second); font-weight: 600; }
   .tab-bilan tbody td:nth-child(2) { font-weight: 700; color: var(--encre); }
   .tab-bilan .sec { color: var(--second); }
-  .hausse { color: var(--brique-texte); }
-  .baisse { color: var(--sauge-texte); }
+  .hausse, .baisse { color: var(--encre); font-weight: 600; }
   .affaires { margin: 0; padding-left: 1.4em; font-size: 14px; }
   .affaires li { padding: 4px 0; border-top: 1px solid var(--filet); }
   .affaires li:first-child { border-top: 0; }

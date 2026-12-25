@@ -53,6 +53,7 @@ const jsonLd = guide && {
       <p class="ariane"><a href="/">Accueil</a> / <a href="/risques">Risques</a> / {r.nom}</p>
       <h1>{r.nom}</h1>
       {reponse && <p class="reponse-page">{reponse}</p>}
+      {guide && <p class="lien-guide"><a href="#t-guide">Symptômes, délais et que faire si vous en avez consommé</a></p>}
       <p class="sous">{clair?.resume ?? famille?.nom}</p>
     </div>
     <form class="dep-risque" action="/rappels" method="get">
@@ -97,7 +98,7 @@ const jsonLd = guide && {
       <h2 id="t-guide">{guide.titre}</h2>
       <div class="guide-corps">
         {guide.sections.map((s) => (
-          <section>
+          <section class:list={{ "guide-urgent": /^Vous avez/.test(s.titre) }}>
             <h3>{s.titre}</h3>
             {s.paragraphes?.map((p) => <p>{p}</p>)}
             {s.liste && <ul>{s.liste.map((l) => <li>{l}</li>)}</ul>}
@@ -116,7 +117,13 @@ const jsonLd = guide && {
 </Base>
 
 <style is:global>
-  .guide-risque { margin-bottom: 14px; }
+  .guide-risque { margin-bottom: 14px; scroll-margin-top: 12px; }
+  .lien-guide { margin: 0 0 6px; }
+  .lien-guide a { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+  .lien-guide a::before { content: "↓"; }
+  /* « Vous avez mangé un produit rappelé ? » : la partie que l'on vient chercher, mise en avant. */
+  .guide-urgent { padding: 2px 14px 6px; background: var(--ocre-fond); border: 1px solid var(--ocre-filet); border-radius: 10px; }
+  @media (min-width: 900px) { .guide-corps .guide-urgent { grid-row: 1 / span 2; grid-column: 2; align-self: start; } }
   .guide-corps { display: grid; gap: 4px 28px; }
   @media (min-width: 900px) { .guide-corps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .guide-corps h3 { margin: 10px 0 4px; font-size: 16px; color: var(--encre); }

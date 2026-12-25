@@ -77,19 +77,20 @@ const annee = a.debut.slice(0, 4);
     </div>
   </div>
 
-  <div class="deux large">
-    <section class="rubrique" aria-labelledby="t-reconnaitre">
-      <h2 id="t-reconnaitre">Votre produit en fait-il partie&nbsp;?</h2>
-      <div class="ovale-l ovale-affaire">
-        <span class="ovale num" role="img" aria-label={`Marque de salubrité : ${ovale}`}><span>FR</span><b>{ovale.replace(/^FR | CE$/g, "")}</b><span>CE</span></span>
-        <p>
-          Cherchez sur l'emballage le petit ovale de la <b>marque de salubrité</b>. S'il porte <b class="num">{ovale}</b>,
-          le produit vient de cet établissement. Comparez ensuite le nom, le lot et la date avec les fiches ci-contre&nbsp;:
-          tous les produits de l'établissement ne sont pas rappelés.
-        </p>
-      </div>
-      <p class="note">Produit concerné&nbsp;? Ne le consommez pas et rapportez-le au magasin. Voir <a href="/que-faire">que faire</a>.</p>
+  <section class="rubrique reconnaitre-affaire" aria-labelledby="t-reconnaitre">
+    <h2 id="t-reconnaitre">Votre produit en fait-il partie&nbsp;?</h2>
+    <div class="ovale-l ovale-affaire">
+      <span class="ovale num" role="img" aria-label={`Marque de salubrité : ${ovale}`}><span>FR</span><b>{ovale.replace(/^FR | CE$/g, "")}</b><span>CE</span></span>
+      <ol class="etapes-affaire">
+        <li>Cherchez sur l'emballage le petit ovale de la <b>marque de salubrité</b>. S'il porte <b class="num">{ovale}</b>, le produit vient de cet établissement.</li>
+        <li>Retrouvez-le dans la liste des fiches, par sa marque ou son nom (filtre ci-dessous)&nbsp;: tous les produits de l'établissement ne sont pas rappelés.</li>
+        <li>Comparez le lot et la date avec la fiche. Produit concerné&nbsp;: ne le consommez pas et rapportez-le au magasin (<a href="/que-faire">que faire</a>).</li>
+      </ol>
+    </div>
+  </section>
 
+  <div class="deux large">
+    <section class="rubrique" aria-label="L'affaire en détail">
       <h3 class="petit-titre">Chronologie</h3>
       <ol class="chrono num">
         {parJour.slice(0, 12).map(([jour, n]) => <li><span>{dateCourte(jour, true)}</span><b>{nombre(n)} {n > 1 ? "fiches" : "fiche"}</b></li>)}
@@ -130,12 +131,71 @@ const annee = a.debut.slice(0, 4);
       <div class="entete">
         <h2 id="t-fiches">Les {nombre(rappels.length)} fiches</h2>
       </div>
-      <ListeRappels rappels={rappels} annee={a.debut.slice(0, 4) !== new Date().getFullYear().toString()} />
+      <div class="filtre-affaire" data-filtre-affaire>
+        <label for="filtre-fiches">Trouver votre produit</label>
+        <input id="filtre-fiches" type="search" placeholder="Marque ou nom du produit" autocomplete="off" />
+        {marques.length > 1 && (
+          <div class="puces-marques" aria-label="Filtrer par marque">
+            {marques.slice(0, 12).map(([m, n]) => <button type="button" data-marque={m}>{m} <span>{n}</span></button>)}
+          </div>
+        )}
+        <p class="compte-filtre" aria-live="polite"></p>
+      </div>
+      <div class="liste-affaire">
+        <ListeRappels rappels={rappels} annee={a.debut.slice(0, 4) !== new Date().getFullYear().toString()} />
+      </div>
+      <p class="aucun-filtre" hidden>Aucune fiche ne correspond. Vérifiez l'orthographe, ou cherchez seulement la marque.</p>
     </section>
   </div>
 </Base>
 
+<script>
+  // Filtre de la liste des fiches : par texte (marque ou nom) ou par marque. Rien n'est envoyé.
+  const bloc = document.querySelector<HTMLElement>("[data-filtre-affaire]");
+  if (bloc) {
+    const champ = bloc.querySelector<HTMLInputElement>("input")!;
+    const compte = bloc.querySelector<HTMLElement>(".compte-filtre")!;
+    const lignes = [...document.querySelectorAll<HTMLElement>(".liste-affaire .ligne")];
+    const aucun = document.querySelector<HTMLElement>(".aucun-filtre")!;
+    const normal = (t: string) => t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+    const textes = lignes.map((l) => normal(l.textContent ?? ""));
+    const filtrer = () => {
+      const mots = normal(champ.value).split(/\s+/).filter(Boolean);
+      let visibles = 0;
+      lignes.forEach((l, i) => {
+        const ok = mots.every((m) => textes[i]!.includes(m));
+        l.hidden = !ok;
+        if (ok) visibles++;
+      });
+      compte.textContent = mots.length ? `${visibles} ${visibles > 1 ? "entrées correspondent" : "entrée correspond"}` : "";
+      aucun.hidden = visibles > 0;
+      for (const b of bloc.querySelectorAll<HTMLButtonElement>("[data-marque]")) b.setAttribute("aria-pressed", String(normal(b.dataset.marque ?? "") === normal(champ.value)));
+    };
+    champ.addEventListener("input", filtrer);
+    for (const b of bloc.querySelectorAll<HTMLButtonElement>("[data-marque]")) {
+      b.addEventListener("click", () => {
+        champ.value = b.getAttribute("aria-pressed") === "true" ? "" : (b.dataset.marque ?? "");
+        filtrer();
+      });
+    }
+  }
+</script>
+
 <style is:global>
+  .reconnaitre-affaire { margin-bottom: 12px; }
+  .etapes-affaire { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 15px; max-width: 95ch; }
+  .filtre-affaire { display: grid; gap: 6px; margin-bottom: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--filet); }
+  .filtre-affaire label { font-weight: 700; font-size: 14px; color: var(--encre); }
+  .filtre-affaire input { min-height: 42px; border: 2px solid var(--encre); border-radius: 10px; padding: 0 12px; font: inherit; max-width: 420px; }
+  .puces-marques { display: flex; flex-wrap: wrap; gap: 6px; }
+  .puces-marques button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--tint-filet); background: var(--tint); color: var(--main); cursor: pointer; }
+  .puces-marques button span { color: var(--second); }
+  .puces-marques button[aria-pressed="true"] { background: var(--main); border-color: var(--main); color: #fff; }
+  .puces-marques button[aria-pressed="true"] span { color: var(--sur-main); }
+  .compte-filtre { margin: 0; font-size: 13px; color: var(--second); }
+  .compte-filtre:empty { display: none; }
+  .liste-affaire .ligne[hidden] { display: none; }
+  .aucun-filtre { font-size: 14px; color: var(--second); }
   .affaire-active { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--brique-texte); }
   .ovale-affaire { margin-bottom: 6px; }
   .ovale-affaire p { margin: 0; font-size: 14px; }

@@ -5,6 +5,7 @@
 // Les dates sont lues à l'heure de Paris : une fiche publiée le 1er janvier à
 // 0 h 30 compte pour la nouvelle année. L'année en cours est un bilan
 // provisoire, comparé à la même période de l'année d'avant.
+import { affaires as toutesAffaires, type Affaire } from "./affaires.ts";
 import { lignes } from "./db.ts";
 
 /** Première année complète de la source (les années 2018 à 2020 n'ont que quelques dizaines de fiches). */
@@ -47,15 +48,8 @@ export interface Classement {
   nPrec: number;
 }
 
-export interface Affaire {
-  agrement: string;
-  nom: string | null;
-  commune: string | null;
-  n: number;
-  risque: string | null;
-  premier: string;
-  dernier: string;
-}
+/** Affaire (lib/affaires.ts) qui a eu des fiches pendant l'année, avec leur nombre. */
+export type AffaireAnnee = Affaire & { nAnnee: number };
 
 export interface AnneeResume {
   annee: number;
@@ -82,7 +76,8 @@ export interface Bilan {
   risquesAutres: Classement[];
   autres: number;
   autresPrec: number;
-  affaires: Affaire[];
+  /** Affaires qui ont eu des fiches pendant l'année, les plus grandes d'abord (même découpage que /affaires). */
+  affaires: AffaireAnnee[];
   marques: Classement[];
   marquesDistinctes: number;
   enseignes: Classement[];
@@ -200,37 +195,14 @@ export function classer(
     .slice(0, max);
 }
 
-/** Les établissements agréés à l'origine du plus de fiches de l'année : les « affaires ». */
-async function affaires(courantes: LigneFiche[]): Promise<Affaire[]> {
-  const parAgrement = new Map<string, LigneFiche[]>();
-  for (const f of courantes) {
-    for (const a of new Set(f.agrements)) {
-      const liste = parAgrement.get(a);
-      if (liste) liste.push(f);
-      else parAgrement.set(a, [f]);
-    }
-  }
-  const tete = [...parAgrement].filter(([, fs]) => fs.length >= 5).sort((a, b) => b[1].length - a[1].length).slice(0, 8);
-  if (tete.length === 0) return [];
-  const noms = await lignes<{ agrement: string; nom: string | null; commune: string | null }>(
-    `SELECT a AS agrement, e.nom, coalesce(e.commune_nom, c.nom) AS commune
-     FROM unnest($1::text[]) a LEFT JOIN etablissement e ON e.agrement = a LEFT JOIN commune c ON c.code = left(a, 5)`,
-    [tete.map(([a]) => a)],
-  );
-  return tete.map(([agrement, fs]) => {
-    const risques = classer(fs, [], (f) => f.risques);
-    const jours = fs.map((f) => f.jour).sort();
-    const n = noms.find((x) => x.agrement === agrement);
-    return {
-      agrement,
-      nom: n?.nom ?? null,
-      commune: n?.commune ?? null,
-      n: fs.length,
-      risque: risques[0]?.nom ?? null,
-      premier: jours[0] ?? "",
-      dernier: jours.at(-1) ?? "",
-    };
-  });
+/** Les affaires de l'année : même regroupement que les pages /affaires, pour que les chiffres concordent. */
+async function affaires(courantes: LigneFiche[]): Promise<AffaireAnnee[]> {
+  const numeros = new Set(courantes.map((f) => f.numero));
+  return (await toutesAffaires())
+    .map((a) => ({ ...a, nAnnee: a.numeros.filter((n) => numeros.has(n)).length }))
+    .filter((a) => a.nAnnee > 0)
+    .sort((a, b) => b.nAnnee - a.nAnnee || b.n - a.n)
+    .slice(0, 8);
 }
 
 /** Le bilan d'une année, ou null si l'année n'a pas de page. */

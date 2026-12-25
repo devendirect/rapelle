@@ -1,20 +1,35 @@
 ---
 // Barres par mois (12 derniers mois) ou par année ; la dernière période, en
 // cours, est en clair (sauf si `enCours` est faux : année terminée d'un bilan).
+// Avec `href`, chaque barre et son libellé mènent à la page de la période (bilan du
+// mois) ; avec `chiffres`, la valeur s'affiche au-dessus de chaque barre.
 interface Props {
-  valeurs: { cle: string; libelle: string; n: number }[];
+  valeurs: { cle: string; libelle: string; n: number; href?: string }[];
   description: string;
   enCours?: boolean;
+  chiffres?: boolean;
 }
-const { valeurs, description, enCours = true } = Astro.props;
+const { valeurs, description, enCours = true, chiffres = false } = Astro.props;
 const max = Math.max(1, ...valeurs.map((v) => v.n));
 const colonnes = `repeat(${valeurs.length}, 1fr)`;
+const liens = valeurs.some((v) => v.href);
+const hauteur = (n: number) => `height:${Math.max(4, Math.round((n * 100) / max))}%`;
 ---
-<div class="histo-barres" style={`grid-template-columns:${colonnes}`} role="img" aria-label={description}>
-  {valeurs.map((v, i) => (
-    <i class:list={{ courant: enCours && i === valeurs.length - 1 }} style={`height:${Math.max(4, Math.round((v.n * 100) / max))}%`} title={`${v.libelle} : ${v.n}`}></i>
-  ))}
-</div>
-<div class="histo-mois" style={`grid-template-columns:${colonnes}`}>
-  {valeurs.map((v) => <span>{v.libelle}</span>)}
+{liens
+  ? (
+    <div class:list={["histo-barres", { "avec-chiffres": chiffres }]} style={`grid-template-columns:${colonnes}`}>
+      {valeurs.map((v, i) => (
+        <a href={v.href} class:list={{ courant: enCours && i === valeurs.length - 1 }} style={hauteur(v.n)} data-n={chiffres ? v.n : undefined} aria-label={`${v.libelle} : ${v.n}`} title={`${v.libelle} : ${v.n}`}></a>
+      ))}
+    </div>
+  )
+  : (
+    <div class:list={["histo-barres", { "avec-chiffres": chiffres }]} style={`grid-template-columns:${colonnes}`} role="img" aria-label={description}>
+      {valeurs.map((v, i) => (
+        <i class:list={{ courant: enCours && i === valeurs.length - 1 }} style={hauteur(v.n)} data-n={chiffres ? v.n : undefined} title={`${v.libelle} : ${v.n}`}></i>
+      ))}
+    </div>
+  )}
+<div class="histo-mois" style={`grid-template-columns:${colonnes}`} aria-hidden={liens ? "true" : undefined}>
+  {valeurs.map((v) => (v.href ? <a href={v.href} tabindex="-1">{v.libelle}</a> : <span>{v.libelle}</span>))}
 </div>

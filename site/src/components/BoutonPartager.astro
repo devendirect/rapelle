@@ -1,6 +1,6 @@
 ---
 // Bouton « Partager » : le partage du téléphone (WhatsApp, SMS, Messenger…) quand le
-// navigateur le propose ; sinon des liens WhatsApp, SMS et e-mail, et « Copier le lien ».
+// navigateur le propose, avec « Copier le lien » ; sinon des liens WhatsApp, SMS et e-mail.
 // Les rappels circulent beaucoup dans les groupes familiaux : un message prêt à envoyer.
 interface Props {
   /** Adresse absolue de la page. */
@@ -75,6 +75,6 @@ const liens = [
   .partager-liens span { color: var(--second); }
   .partager-liens a, .lien-copier { font-weight: 600; color: var(--main); }
   .lien-copier { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
-  /* Avec le partage du téléphone, les liens restent accessibles mais plus discrets. */
-  .avec-natif .partager-liens { font-size: 13px; }
+  /* Avec le partage du système (qui propose déjà WhatsApp, SMS, e-mail…), on ne garde que « Copier le lien ». */
+  .avec-natif .partager-liens > span, .avec-natif .partager-liens > a { display: none; }
 </style>

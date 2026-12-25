@@ -5,21 +5,13 @@
 // telles quelles ; en fin de page, la méthode et le fichier CSV.
 import Histogramme from "../../components/Histogramme.astro";
 import Base from "../../layouts/Base.astro";
-import { affaires as toutesAffaires } from "../../lib/affaires.ts";
+import { nomAffaire, nomAffaireDansPhrase } from "../../lib/affaires.ts";
 import { anneesDisponibles, bilan, bilanIndexable } from "../../lib/bilan.ts";
-import { dateCourte, dateLongue, nombre, nomCategorie, nomEtablissement, numeroAgrement, pourcent, urlEtablissement } from "../../lib/format.ts";
+import { dateCourte, dateLongue, nombre, nomCategorie, pourcent } from "../../lib/format.ts";
 
 const annee = Number(Astro.params.annee);
 const b = /^\d{4}$/.test(Astro.params.annee ?? "") ? await bilan(annee) : null;
 if (!b) return new Response(null, { status: 404 });
-// Page « affaire » d'un établissement cette année-là (la plus grande), sinon la page de l'établissement.
-const listeAffaires = await toutesAffaires();
-const lienAffaire = (agrement: string) => {
-  const x = listeAffaires
-    .filter((y) => y.agrement === agrement && y.fin >= `${annee}-01-01` && y.debut <= `${annee}-12-31`)
-    .sort((p, q) => q.n - p.n)[0];
-  return x ? `/affaires/${x.slug}` : urlEtablissement(agrement);
-};
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -59,7 +51,6 @@ const partListeria = (a: number) => {
 const listeriaCour = partListeria(annee);
 const listeriaDebut = annee > 2021 ? partListeria(2021) : null;
 
-const nomAffaire = (a: { nom: string | null; agrement: string }) => (a.nom ? nomEtablissement(a.nom) : `l'établissement ${numeroAgrement(a.agrement)}`);
 
 // La réponse en tête, puis les phrases « à retenir » : chacune se suffit à elle-même.
 const comparaison = b.complete ? `à ${prec}` : `à la même période de ${prec}`;
@@ -68,26 +59,26 @@ const reponse = `${b.complete ? `En ${annee}` : `Du 1er janvier au ${jusquAu}`},
   risqueAlim ? `, et le premier risque cité y est : ${risqueAlim.nom} (${pourcent(pc(risqueAlim.n, b.alimentation))} des rappels alimentaires)` : ""
 }.`;
 
-const aRetenir: string[] = [];
-aRetenir.push(`${nombre(b.total)} rappels de produits ${periode}, soit ${parJour >= 2 ? `${Math.round(parJour)} par jour` : `${nombre(Math.round(parJour * 7))} par semaine`} en moyenne${ecartTotal ? ` (${ecartTotal} par rapport ${comparaison})` : ""}.`);
+const aRetenir: { fort: string; suite: string }[] = [];
+aRetenir.push({ fort: `${nombre(b.total)} rappels de produits`, suite: ` ${periode}, soit ${parJour >= 2 ? `${Math.round(parJour)} par jour` : `${nombre(Math.round(parJour * 7))} par semaine`} en moyenne${ecartTotal ? ` (${ecartTotal} par rapport ${comparaison})` : ""}.` });
 if (risqueAlim) {
   const evol = risqueAlim.slug === "listeria-monocytogenes" && listeriaCour !== null && listeriaDebut !== null
     ? `, contre ${pourcent(listeriaDebut)} en 2021`
     : risqueAlim.nPrec > 0 ? `, contre ${pourcent(pc(risqueAlim.nPrec, b.alimentationPrec))} ${periodePrec}` : "";
-  aRetenir.push(`${risqueAlim.nom} : en cause dans ${pourcent(pc(risqueAlim.n, b.alimentation))} des rappels alimentaires (${nombre(risqueAlim.n)} sur ${nombre(b.alimentation)})${evol}. C'est le premier risque en alimentation.`);
+  aRetenir.push({ fort: `${risqueAlim.nom} : ${pourcent(pc(risqueAlim.n, b.alimentation))} des rappels alimentaires`, suite: ` (${nombre(risqueAlim.n)} sur ${nombre(b.alimentation)})${evol}. C'est le premier risque en alimentation.` });
 }
 if (risqueAutre) {
-  aRetenir.push(`Hors alimentation (${nombre(b.autres)} rappels), le premier risque est ${dOuDe(risqueAutre.nom) === "d'" ? "l'" : "le risque de "}${minuscule(risqueAutre.nom)} : ${nombre(risqueAutre.n)} rappels.`);
+  aRetenir.push({ fort: `Hors alimentation (${nombre(b.autres)} rappels)`, suite: `, le premier risque est ${dOuDe(risqueAutre.nom) === "d'" ? "l'" : "le risque de "}${minuscule(risqueAutre.nom)} : ${nombre(risqueAutre.n)} rappels.` });
 }
 if (affaire) {
-  const dates = affaire.premier === affaire.dernier ? `le ${dateLongue(affaire.premier)}` : `entre le ${dateLongue(affaire.premier)} et le ${dateLongue(affaire.dernier)}`;
-  aRetenir.push(`L'incident le plus étendu : ${nombre(affaire.n)} fiches de rappel liées à ${nomAffaire(affaire)}${affaire.commune ? `, à ${affaire.commune}` : ""}, ${dates}.${affaire.risque ? ` Risque principal : ${affaire.risque}.` : ""}`);
+  const dates = affaire.debut === affaire.fin ? `le ${dateLongue(affaire.debut)}` : `entre le ${dateLongue(affaire.debut)} et le ${dateLongue(affaire.fin)}`;
+  aRetenir.push({ fort: `L'incident le plus étendu : ${nombre(affaire.n)} fiches de rappel`, suite: ` liées à ${nomAffaireDansPhrase(affaire)}${affaire.nom && affaire.commune ? `, à ${affaire.commune}` : ""}, ${dates}.${affaire.risque ? ` Risque principal : ${affaire.risque.nom}.` : ""}` });
 }
 if (enseigne) {
-  aRetenir.push(`${enseigne.nom} est l'enseigne la plus souvent citée parmi les distributeurs : ${nombre(enseigne.n)} rappels, soit ${pourcent(pc(enseigne.n, b.total))} des fiches.`);
+  aRetenir.push({ fort: enseigne.nom, suite: ` est l'enseigne la plus souvent citée parmi les distributeurs : ${nombre(enseigne.n)} rappels, soit ${pourcent(pc(enseigne.n, b.total))} des fiches.` });
 }
 if (moisRecord.n > 0 && b.parMois.length >= 3) {
-  aRetenir.push(`Le mois le plus chargé : ${MOIS[moisRecord.mois - 1]}, avec ${nombre(moisRecord.n)} rappels.`);
+  aRetenir.push({ fort: `Le mois le plus chargé : ${MOIS[moisRecord.mois - 1]}`, suite: `, avec ${nombre(moisRecord.n)} rappels.` });
 }
 
 const titrePage = b.complete
@@ -129,7 +120,7 @@ const jsonLd = {
   ],
 };
 
-const barres = b.parMois.map((m) => ({ cle: String(m.mois), libelle: MOIS_COURTS[m.mois - 1] ?? "", n: m.n }));
+const barres = b.parMois.map((m) => ({ cle: String(m.mois), libelle: MOIS_COURTS[m.mois - 1] ?? "", n: m.n, href: `/bilan/${annee}/${String(m.mois).padStart(2, "0")}` }));
 const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
 ---
 <Base titre={`Bilan ${annee}`} titrePage={titrePage} ariane={[["Bilans", "/bilan"], [String(annee)]]} description={description} jsonLd={jsonLd} noindex={!bilanIndexable(annee)}>
@@ -148,7 +139,7 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
   <div class="bilan-grille">
     <section class="rubrique retenir" aria-labelledby="t-retenir">
       <h2 id="t-retenir">À retenir</h2>
-      <ul>{aRetenir.map((p) => <li>{p}</li>)}</ul>
+      <ul>{aRetenir.map((p) => <li><strong>{p.fort}</strong>{p.suite}</li>)}</ul>
     </section>
 
     <section class="rubrique" aria-labelledby="t-chiffres">
@@ -160,8 +151,8 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
         <div class="chiffre"><b>{nombre(b.etablissementsDistincts)}</b><span>établissements agréés cités</span></div>
       </div>
       <h3 class="petit-titre">Rappels par mois</h3>
-      <Histogramme valeurs={barres} enCours={!b.complete} description={`Rappels par mois ${periode} : ${b.parMois.map((m) => `${MOIS[m.mois - 1]} ${m.n}`).join(", ")}`} />
-      <p class="mois-liens">Le bilan de chaque mois&nbsp;: {b.parMois.map((m, i) => <>{i > 0 && " · "}<a href={`/bilan/${annee}/${String(m.mois).padStart(2, "0")}`}>{MOIS_COURTS[m.mois - 1]}</a></>)}</p>
+      <Histogramme valeurs={barres} enCours={!b.complete} chiffres description={`Rappels par mois ${periode} : ${b.parMois.map((m) => `${MOIS[m.mois - 1]} ${m.n}`).join(", ")}`} />
+      <p class="mois-liens">Chaque barre mène au bilan du mois.</p>
       <h3 class="petit-titre">Où étaient vendus les produits</h3>
       <p class="note-bilan">
         {nombre(b.portee.nationale)} rappels concernaient des produits vendus dans toute la France ({pourcent(pc(b.portee.nationale, b.total))}),
@@ -230,17 +221,18 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
       <section class="rubrique" aria-labelledby="t-affaires">
         <h2 id="t-affaires">Les incidents les plus étendus</h2>
         <p class="note-bilan">
-          <a href="/affaires">Toutes les affaires</a>. Un même incident donne souvent des dizaines de fiches, une par produit ou par marque. Voici les établissements agréés
-          (d'après la marque de salubrité) à l'origine du plus grand nombre de fiches {periode}.
+          <a href="/affaires">Toutes les affaires</a>. Un même incident donne souvent des dizaines de fiches, une par produit ou par marque. Voici les affaires qui ont donné le plus de fiches {periode} :
+          même établissement agréé, fiches publiées à moins de 30 jours d'intervalle.
         </p>
         <ol class="affaires num">
           {b.affaires.map((a) => (
             <li>
-              <a href={lienAffaire(a.agrement)}>{a.nom ? nomEtablissement(a.nom) : numeroAgrement(a.agrement)}</a>
+              <a href={`/affaires/${a.slug}`}>{nomAffaire(a)}</a>
               <span class="aff-n">{nombre(a.n)} fiches</span>
               <span class="aff-d">
-                {a.commune && `${a.commune} · `}{a.risque && `${a.risque} · `}
-                {a.premier === a.dernier ? dateCourte(a.premier, true) : `${dateCourte(a.premier, true)} → ${dateCourte(a.dernier, true)}`}
+                {a.commune && a.nom && `${a.commune} · `}{a.risque && `${a.risque.nom} · `}
+                {a.debut === a.fin ? dateCourte(a.debut, true) : `${dateCourte(a.debut, true)} → ${dateCourte(a.fin, true)}`}
+                {a.nAnnee < a.n && ` · dont ${nombre(a.nAnnee)} en ${annee}`}
               </span>
             </li>
           ))}
@@ -323,7 +315,7 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
 
 <style is:global>
   .reponse-bilan { font-size: 17px; line-height: 1.5; color: var(--encre); max-width: 75ch; margin: 6px 0 8px; }
-  .bilan-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  .bilan-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; align-items: start; }
   @media (min-width: 900px) { .bilan-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bilan-grille .retenir, .bilan-grille .methode { grid-column: 1 / -1; } }
   .retenir ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 95ch; }
   .retenir li { line-height: 1.5; }
@@ -339,8 +331,8 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
   .tab-bilan .sec { color: var(--second); }
   @media (max-width: 480px) { .tab-bilan { font-size: 13px; } .tab-bilan th, .tab-bilan td { padding: 4px 3px; } .tab-bilan th:first-child { overflow-wrap: anywhere; } }
   .tab-bilan tr[aria-current] { background: var(--tint); }
-  .hausse { color: var(--brique-texte); }
-  .baisse { color: var(--sauge-texte); }
+  /* Écarts en couleur neutre : plus de rappels n'est pas forcément « mauvais » (le signe suffit). */
+  .hausse, .baisse { color: var(--encre); font-weight: 600; }
   .methode .btn { display: inline-flex; }
   .mois-liens { margin: 6px 0 0; font-size: 13px; color: var(--second); }
   .affaires { margin: 0; padding-left: 1.4em; font-size: 14px; }

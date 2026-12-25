@@ -28,42 +28,73 @@ const periode = (a: (typeof liste)[number]) => (a.debut === a.fin ? dateCourte(a
       </p>
     </div>
   </div>
-  <div class="affaires-grille">
-    {actives.length > 0 && (
-      <section class="rubrique" aria-labelledby="t-actives">
-        <h2 id="t-actives">Affaires récentes</h2>
-        <ul class="affaires-l num">
-          {actives.map((a) => (
-            <li><a href={`/affaires/${a.slug}`}><b>{nomAffaire(a)}</b><span>{nombre(a.n)} fiches{a.risque && ` · ${a.risque.nom}`} · {periode(a)}</span></a></li>
-          ))}
-        </ul>
-      </section>
-    )}
-    {annees.map((an) => {
-      const delAnnee = liste.filter((a) => a.fin.slice(0, 4) === an && !a.active);
-      return delAnnee.length > 0 && (
-        <section class="rubrique" aria-labelledby={`t-${an}`}>
-          <h2 id={`t-${an}`}>{an} <span class="compte">{nombre(delAnnee.length)} affaires</span></h2>
-          <ul class="affaires-l num">
+  {actives.length > 0 && (
+    <section class="rubrique affaires-recentes" aria-labelledby="t-actives">
+      <h2 id="t-actives">Affaires récentes <span class="compte">dernière fiche il y a moins de 30 jours</span></h2>
+      <ul class="cartes-affaires num">
+        {actives.map((a) => (
+          <li>
+            <a href={`/affaires/${a.slug}`}>
+              <b>{nomAffaire(a)}</b>
+              <span class="ca-n">{nombre(a.n)} fiches{a.risque && ` · ${a.risque.nom}`}</span>
+              <span class="ca-d">{a.commune && a.nom && `${a.commune} · `}{periode(a)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+  <nav class="annees-affaires" aria-label="Années">
+    {annees.map((an) => <a href={`#annee-${an}`}>{an}</a>)}
+  </nav>
+  {annees.map((an) => {
+    const delAnnee = liste.filter((a) => a.fin.slice(0, 4) === an);
+    return (
+      <section class="rubrique annee-affaires" id={`annee-${an}`} aria-labelledby={`t-${an}`}>
+        <h2 id={`t-${an}`}>{an} <span class="compte">{nombre(delAnnee.length)} affaires · <a href={`/bilan/${an}`}>le bilan {an}</a></span></h2>
+        <table class="tab-affaires num">
+          <thead><tr><th scope="col">Établissement</th><th scope="col">Fiches</th><th scope="col">Risque</th><th scope="col">Période</th></tr></thead>
+          <tbody>
             {delAnnee.map((a) => (
-              <li><a href={`/affaires/${a.slug}`}><b>{nomAffaire(a)}</b><span>{nombre(a.n)} fiches{a.risque && ` · ${a.risque.nom}`} · {periode(a)}</span></a></li>
+              <tr>
+                <th scope="row"><a href={`/affaires/${a.slug}`}>{nomAffaire(a)}</a>{a.nom && a.commune && <span class="ta-lieu">{a.commune}</span>}</th>
+                <td class="ta-n">{nombre(a.n)}</td>
+                <td>{a.risque?.nom ?? "–"}</td>
+                <td class="ta-d">{periode(a)}</td>
+              </tr>
             ))}
-          </ul>
-          <p class="note"><a href={`/bilan/${an}`}>Le bilan des rappels {an}</a></p>
-        </section>
-      );
-    })}
-  </div>
+          </tbody>
+        </table>
+      </section>
+    );
+  })}
 </Base>
 
 <style is:global>
-  .affaires-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
-  @media (min-width: 900px) { .affaires-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .affaires-grille h2 .compte { font-size: 14px; font-weight: 500; color: var(--second); font-stretch: 100%; }
-  .affaires-l { list-style: none; margin: 0; padding: 0; font-size: 14px; }
-  .affaires-l a { display: grid; padding: 4px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--texte); }
-  .affaires-l li:first-child a { border-top: 0; }
-  .affaires-l a:hover { background: var(--tint); }
-  .affaires-l b { color: var(--main); font-weight: 600; }
-  .affaires-l span { color: var(--second); font-size: 13px; }
+  .affaires-recentes, .annee-affaires { margin-bottom: 12px; scroll-margin-top: 12px; }
+  .affaires-recentes h2 .compte, .annee-affaires h2 .compte { font-size: 14px; font-weight: 500; color: var(--second); font-stretch: 100%; }
+  .cartes-affaires { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .cartes-affaires a { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--filet); border-radius: 10px; text-decoration: none; color: var(--texte); height: 100%; }
+  .cartes-affaires a:hover { background: var(--tint); }
+  .cartes-affaires b { color: var(--main); }
+  .ca-n { font-weight: 600; color: var(--encre); font-size: 14px; }
+  .ca-d { font-size: 13px; color: var(--second); }
+  .annees-affaires { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .annees-affaires a { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--tint-filet); background: var(--papier); font-weight: 600; text-decoration: none; }
+  .annees-affaires a:hover { background: var(--tint); }
+  .tab-affaires { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .tab-affaires th, .tab-affaires td { padding: 5px 8px; border-top: 1px solid var(--filet); text-align: left; vertical-align: top; font-weight: 400; }
+  .tab-affaires th:first-child { padding-left: 0; }
+  .tab-affaires thead th { border-top: 0; font-size: 12px; color: var(--second); font-weight: 600; }
+  .tab-affaires tbody th a { font-weight: 600; }
+  .ta-lieu { display: block; font-size: 13px; color: var(--second); }
+  .ta-n { font-weight: 700; color: var(--encre); text-align: right; }
+  .tab-affaires thead th:nth-child(2) { text-align: right; }
+  .ta-d { white-space: nowrap; color: var(--second); }
+  @media (max-width: 700px) {
+    .tab-affaires thead { display: none; }
+    .tab-affaires tr { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 0; border-top: 1px solid var(--filet); }
+    .tab-affaires th, .tab-affaires td { border: 0; padding: 0; }
+    .tab-affaires td:nth-child(3), .tab-affaires td:nth-child(4) { grid-column: 1 / -1; font-size: 13px; color: var(--second); }
+  }
 </style>

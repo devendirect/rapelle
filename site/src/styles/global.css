@@ -262,6 +262,15 @@ a.ligne:hover, .ligne.serie:hover { background: var(--tint); }
 .histo-barres { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; align-items: end; height: 64px; margin-top: 6px; }
 .histo-barres i { display: block; background: var(--main); border-radius: 3px 3px 0 0; min-height: 3px; }
 .histo-barres i.courant { background: var(--tint-filet); }
+.histo-barres a { display: block; position: relative; background: var(--main); border-radius: 3px 3px 0 0; min-height: 3px; }
+.histo-barres a:hover, .histo-barres a:focus-visible { background: var(--main-2); }
+.histo-barres a.courant { background: var(--tint-filet); }
+/* Valeur au-dessus de chaque barre (bilans). */
+.histo-barres.avec-chiffres { margin-top: 20px; }
+.histo-barres [data-n] { position: relative; }
+.histo-barres [data-n]::before { content: attr(data-n); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 2px; font-size: 11px; font-style: normal; color: var(--second); white-space: nowrap; }
+.histo-mois a { color: var(--second); text-decoration: none; }
+.histo-mois a:hover { color: var(--main); text-decoration: underline; }
 .histo-mois { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; font-size: 11px; color: var(--second); text-align: center; margin-top: 4px; }
 .repartition { list-style: none; margin: 0; padding: 0; }
 .repartition li a, .repartition li > span { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 4px 0; text-decoration: none; color: var(--texte); border-top: 1px solid var(--filet); }
