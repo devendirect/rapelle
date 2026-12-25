@@ -16,7 +16,7 @@ const actualites = defineCollection({
     maj: z.coerce.date().optional(),
     /** analyse, bilan, explication… : étiquette affichée au-dessus du titre. */
     genre: z.enum(["Analyse", "Bilan", "Explication", "Affaire"]).default("Analyse"),
-    /** Image de partage (chemin dans public/), sinon l'image du site. */
+    /** Image de partage (chemin dans public/), sinon une image fabriquée avec le titre (/partage/actualite/…). */
     image: z.string().optional(),
     /** Brouillon : visible seulement en développement (npm run dev). */
     brouillon: z.boolean().default(false),

@@ -86,7 +86,7 @@ const finMois = mois === 12 ? `${annee}-12-31` : new Date(Date.UTC(annee, mois, 
 const api = `/api/rappels?${new URLSearchParams({ depuis: `${annee}-${pad(mois)}-01`, jusqua: b.complete ? finMois : b.jusquAu })}`;
 const lienMois = ([a, m]: [number, number]) => `/bilan/${a}/${pad(m)}`;
 ---
-<Base titre={`Bilan ${ici}`} titrePage={titrePage} ariane={[["Bilans", "/bilan"], [String(annee), `/bilan/${annee}`], [MOIS[mois - 1]!]]} description={reponse} jsonLd={jsonLd} noindex={!moisIndexable(annee, mois)}>
+<Base titre={`Bilan ${ici}`} image={`/partage/bilan/${annee}/${String(mois).padStart(2, "0")}.png`} imageLarge titrePage={titrePage} ariane={[["Bilans", "/bilan"], [String(annee), `/bilan/${annee}`], [MOIS[mois - 1]!]]} description={reponse} jsonLd={jsonLd} noindex={!moisIndexable(annee, mois)}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/bilan">Bilans</a> / <a href={`/bilan/${annee}`}>{annee}</a> / {MOIS[mois - 1]}</p>

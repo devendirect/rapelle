@@ -66,7 +66,7 @@ const textePartage = `${nombre(a.n)} produits rappelés${a.risque ? ` pour ${ris
 const autres = memeEtablissement.filter((x) => x.slug !== a.slug);
 const annee = a.debut.slice(0, 4);
 ---
-<Base titre={nom} titrePage={titre} rubrique="affaires" ariane={[["Affaires", "/affaires"], [`${nom}, ${periode}`]]} description={reponse.length > 300 ? `${reponse.slice(0, 297).replace(/\s+\S*$/, "")}…` : reponse} jsonLd={jsonLd}>
+<Base titre={nom} titrePage={titre} rubrique="affaires" image={`/partage/affaire/${a.slug}.png`} imageLarge ariane={[["Affaires", "/affaires"], [`${nom}, ${periode}`]]} description={reponse.length > 300 ? `${reponse.slice(0, 297).replace(/\s+\S*$/, "")}…` : reponse} jsonLd={jsonLd}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/affaires">Affaires</a> / {nom}, {periode}</p>

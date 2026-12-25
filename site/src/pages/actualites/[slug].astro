@@ -24,14 +24,14 @@ const jsonLd = {
   dateModified: maj ?? jour,
   inLanguage: "fr-FR",
   mainEntityOfPage: url,
-  image: [new URL(d.image ?? "/og.png", site).href],
+  image: [new URL(d.image ?? `/partage/actualite/${x.id}.png`, site).href],
   author: { "@type": "Organization", name: "Rappelle", url: site.href },
   publisher: { "@type": "Organization", name: "Rappelle", url: site.href, logo: { "@type": "ImageObject", url: new URL("/apple-touch-icon.png", site).href } },
   isBasedOn: "https://rappel.conso.gouv.fr",
 };
 const sommaire = headings.filter((h) => h.depth === 2);
 ---
-<Base titre={d.titre} rubrique="actualites" description={d.description} image={d.image ?? null} imageLarge={!!d.image} ariane={[["Actualités", "/actualites"], [d.titre]]} jsonLd={jsonLd} flux="/actualites/flux.xml" noindex={d.brouillon}>
+<Base titre={d.titre} rubrique="actualites" description={d.description} image={d.image ?? `/partage/actualite/${x.id}.png`} imageLarge ariane={[["Actualités", "/actualites"], [d.titre]]} jsonLd={jsonLd} flux="/actualites/flux.xml" noindex={d.brouillon}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/actualites">Actualités</a></p>
