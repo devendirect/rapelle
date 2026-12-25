@@ -62,6 +62,7 @@ src/pages/                 voir ci-dessous
 src/styles/global.css      système visuel ; couleurs pétrole et ambre
 scripts/carte-departements.mjs  génère public/carte/departements.geojson (contours Etalab, outre-mer en encarts)
 scripts/images-marque.mjs       génère les icônes PNG du logo à partir du symbole SVG
+scripts/presse-locale.mjs       prépare un message par département pour la presse locale (node scripts/presse-locale.mjs AAAA-MM)
 ```
 
 Pages :

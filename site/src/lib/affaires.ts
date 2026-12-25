@@ -165,9 +165,9 @@ export const nomAffaire = (a: Pick<Affaire, "nom" | "commune" | "agrement">): st
 /** « de » ou « d' » devant un nom de lieu. */
 export const de = (mot: string): string => (/^[aeiouyhâéèêîôû]/i.test(mot) ? "d'" : "de ");
 
-/** Nom de risque dans une phrase : « pour Listeria », mais « pour défaut de fabrication ». */
+/** Nom de risque dans une phrase : les noms de bactéries gardent leur majuscule (« Listeria »), pas les noms communs (« salmonelle », « défaut de fabrication »). */
 export const risqueDansPhrase = (nom: string): string =>
-  /^(Listeria|Salmonelle|E\. coli|Bacillus|Campylobacter|Clostridium|Norovirus|Pseudomonas|Staphylocoque|Vibrio)/.test(nom) ? nom : nom.charAt(0).toLowerCase() + nom.slice(1);
+  /^(Listeria|E\. coli|Bacillus|Campylobacter|Clostridium|Pseudomonas|Vibrio)/.test(nom) ? nom : nom.charAt(0).toLowerCase() + nom.slice(1);
 
 /** Le même nom, au milieu d'une phrase : « liées à un établissement de Vienne ». */
 export const nomAffaireDansPhrase = (a: Pick<Affaire, "nom" | "commune" | "agrement">): string =>
