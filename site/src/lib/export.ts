@@ -2,6 +2,7 @@
 // fiche, avec ce que Rappelle ajoute à la source (marque et enseignes reconnues,
 // établissements, zone de vente). Point-virgule et BOM UTF-8 : le CSV s'ouvre tel quel dans
 // un tableur réglé en français.
+import { affaires, nomAffaire, type Affaire } from "./affaires.ts";
 import { lignes } from "./db.ts";
 import { urlFiche } from "./format.ts";
 
@@ -20,6 +21,8 @@ export interface FicheExport {
   portee: "nationale" | "regionale" | "locale" | "non precisee";
   departements: string[];
   modifiee: boolean;
+  /** Identifiant de l'affaire dont fait partie la fiche (page /affaires/<id>), ou null. */
+  affaire: string | null;
   lienFicheRappel: string;
 }
 
@@ -39,13 +42,20 @@ export const COLONNES: [nom: string, description: string][] = [
   ["zone_vente", "nationale, regionale, locale ou non precisee"],
   ["departements", "Codes des départements de vente quand la vente n'est pas nationale, séparés par « | »"],
   ["modifiee_apres_publication", "oui si la source a modifié la fiche après sa publication"],
+  ["affaire", "Identifiant de l'affaire dont fait partie la fiche (voir affaires.csv), vide sinon"],
   ["url_rappelle", "Page de la fiche sur Rappelle"],
   ["url_rappelconso", "Fiche officielle sur RappelConso"],
 ];
 
 /** Fiches publiées entre deux dates (« AAAA-MM-JJ », fin exclue, heure de Paris), la plus ancienne d'abord. */
-export function fichesExport(debut: string, fin: string, limite?: number): Promise<FicheExport[]> {
-  return lignes<FicheExport>(
+export async function fichesExport(debut: string, fin: string, limite?: number): Promise<FicheExport[]> {
+  const [fiches, liste] = await Promise.all([lireFiches(debut, fin, limite), affaires()]);
+  const parNumero = new Map(liste.flatMap((a) => a.numeros.map((n) => [n, a.slug] as const)));
+  return fiches.map((f) => ({ ...f, affaire: parNumero.get(f.numero) ?? null }));
+}
+
+function lireFiches(debut: string, fin: string, limite?: number): Promise<Omit<FicheExport, "affaire">[]> {
+  return lignes<Omit<FicheExport, "affaire">>(
     `SELECT f.numero_fiche AS numero, to_char(f.date_publication AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD') AS date,
             f.statut, c.nom AS categorie, sc.nom AS "sousCategorie", f.libelle, m.nom AS marque, f.marque_texte AS "marqueTexte",
             coalesce((SELECT array_agg(r.libelle ORDER BY r.id) FROM fiche_risque fr JOIN risque r ON r.id = fr.risque_id WHERE fr.fiche_id = f.id), '{}') AS risques,
@@ -95,6 +105,7 @@ export function enCsv(fiches: FicheExport[], base: URL): string {
       f.portee,
       f.departements.join(" | "),
       f.modifiee ? "oui" : "non",
+      f.affaire,
       new URL(urlFiche(f.numero), base).href,
       f.lienFicheRappel,
     ]
@@ -102,6 +113,47 @@ export function enCsv(fiches: FicheExport[], base: URL): string {
       .join(";"),
   );
   return `\uFEFF${[COLONNES.map(([c]) => c).join(";"), ...corps].join("\r\n")}\r\n`;
+}
+
+/** Colonnes du fichier des affaires, dans l'ordre, avec leur description (page Données). */
+export const COLONNES_AFFAIRES: [nom: string, description: string][] = [
+  ["affaire", "Identifiant de l'affaire, repris dans la colonne affaire du fichier des fiches"],
+  ["etablissement", "Nom de l'établissement d'origine (ou commune, ou agrément s'il n'est pas connu)"],
+  ["agrement_sanitaire", "Numéro d'agrément de l'établissement, lu dans la marque de salubrité"],
+  ["commune", "Commune de l'établissement"],
+  ["departement", "Code du département de l'établissement"],
+  ["nombre_fiches", "Nombre de fiches de rappel de l'affaire"],
+  ["fiches_en_cours", "Nombre de ces fiches dont le rappel est encore en cours"],
+  ["debut", "Date de la première fiche, AAAA-MM-JJ"],
+  ["fin", "Date de la dernière fiche, AAAA-MM-JJ"],
+  ["risque_principal", "Risque le plus cité par les fiches"],
+  ["active", "oui si la dernière fiche a moins de 30 jours"],
+  ["numeros_fiches", "Numéros des fiches, séparés par « | »"],
+  ["url_rappelle", "Page de l'affaire sur Rappelle"],
+];
+
+/** Le fichier CSV des affaires (BOM, en-tête, une ligne par affaire, la plus récente d'abord). */
+export function affairesEnCsv(liste: Affaire[], base: URL): string {
+  const corps = liste.map((a) =>
+    [
+      a.slug,
+      nomAffaire(a),
+      a.agrement,
+      a.commune,
+      a.departement,
+      a.n,
+      a.enCours,
+      a.debut,
+      a.fin,
+      a.risque?.nom,
+      a.active ? "oui" : "non",
+      a.numeros.join(" | "),
+      new URL(`/affaires/${a.slug}`, base).href,
+    ]
+      .map(champ)
+      .join(";"),
+  );
+  return `\uFEFF${[COLONNES_AFFAIRES.map(([c]) => c).join(";"), ...corps].join("\r\n")}\r\n`;
 }
 
 /** Réponse HTTP d'un fichier CSV à télécharger. */

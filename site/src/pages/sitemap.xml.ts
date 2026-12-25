@@ -3,6 +3,7 @@
 import type { APIRoute } from "astro";
 import { lignes } from "../lib/db.ts";
 import { urlEtablissement, urlFiche } from "../lib/format.ts";
+import { articles } from "../lib/actualites.ts";
 import { affaires } from "../lib/affaires.ts";
 import { moisDisponibles, moisIndexable } from "../lib/bilan-mois.ts";
 import { anneesDisponibles, bilanIndexable } from "../lib/bilan.ts";
@@ -11,7 +12,7 @@ import { chiffresDepartements, chiffresProduits, departementIndexable } from "..
 
 export const GET: APIRoute = async ({ site }) => {
   const base = site ?? new URL("https://rappelle.fr");
-  const [fiches, categories, risques, marques, enseignes, etablissements, produits, departements, listeAffaires] = await Promise.all([
+  const [fiches, categories, risques, marques, enseignes, etablissements, produits, departements, listeAffaires, listeArticles] = await Promise.all([
     // Dernière version observée du contenu (un instantané par changement de la source).
     lignes<{ numero: string; maj: Date }>(
       `SELECT f.numero_fiche AS numero, greatest(f.date_publication, max(s.observe_a)) AS maj
@@ -34,6 +35,8 @@ export const GET: APIRoute = async ({ site }) => {
     chiffresDepartements(),
     // Affaires : fiches d'un même incident, datées de leur dernière fiche.
     affaires(),
+    // Articles publiés de la rubrique Actualités.
+    articles(),
   ]);
   const url = (chemin: string, maj?: Date) =>
     `<url><loc>${new URL(chemin, base).href}</loc>${maj ? `<lastmod>${new Date(maj).toISOString().slice(0, 10)}</lastmod>` : ""}</url>`;
@@ -57,6 +60,8 @@ export const GET: APIRoute = async ({ site }) => {
     url("/pres-de-chez-moi"),
     url("/bilan"),
     url("/affaires"),
+    url("/actualites", listeArticles[0] && (listeArticles[0].data.maj ?? listeArticles[0].data.date)),
+    ...listeArticles.map((x) => url(`/actualites/${x.id}`, x.data.maj ?? x.data.date)),
     ...listeAffaires.map((a) => url(`/affaires/${a.slug}`, new Date(`${a.fin}T12:00:00Z`))),
     // Bilans annuels (celui de l'année en cours à partir du 1er mars).
     ...anneesDisponibles().filter(bilanIndexable).map((a) => url(`/bilan/${a}`)),

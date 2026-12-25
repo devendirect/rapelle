@@ -60,6 +60,8 @@ src/lib/client/            code exécuté dans le navigateur : lecture des codes
 src/components/            lignes de liste, vignettes, icônes, emplacements publicitaires (Annonce.astro)…
 src/pages/                 voir ci-dessous
 src/styles/global.css      système visuel ; couleurs pétrole et ambre
+src/content/actualites/    articles de la rubrique Actualités, un fichier Markdown chacun (voir plus bas)
+src/lib/actualites.ts      articles publiés et brèves tirées des données (affaires, bilans du mois)
 scripts/carte-departements.mjs  génère public/carte/departements.geojson (contours Etalab, outre-mer en encarts)
 scripts/images-marque.mjs       génère les icônes PNG du logo à partir du symbole SVG
 scripts/presse-locale.mjs       prépare un message par département pour la presse locale (node scripts/presse-locale.mjs AAAA-MM)
@@ -71,8 +73,30 @@ Pages :
 - `/categories`, `/risques`, `/marques`, `/enseignes` et leurs pages de détail, `/etablissements/[id]` (marque de salubrité)
 - `/carte`, `/pres-de-chez-moi`, `/scanner`, `/mes-produits`
 - `/que-faire`, `/a-propos`, `/confidentialite`, `/mentions-legales`, 404
+- `/actualites`, `/actualites/[slug]`, `/actualites/flux.xml`
+- `/affaires`, `/bilan` (annuels et mensuels), `/donnees` (`rappels.csv`, `affaires.csv`), `/api/rappels`, `/methode`
 - `/flux.xml` (RSS filtrable), `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/ads.txt`, `/api/codes`
 - `/vignettes/[id].webp` et `/vignettes/off/…` (photos réduites, `?taille=grande` pour la fiche)
+
+### Écrire une actualité
+
+Créer `src/content/actualites/AAAA-MM-sujet.md` (le nom du fichier donne l'adresse `/actualites/AAAA-MM-sujet`) :
+
+```markdown
+---
+titre: "Titre de l'article (110 caractères au plus)"
+description: "Une ou deux phrases : chapeau de l'article et description pour les moteurs."
+date: 2027-02-03
+genre: Analyse        # Analyse, Bilan, Explication ou Affaire
+brouillon: true       # visible seulement avec npm run dev ; passer à false pour publier
+---
+
+Texte en Markdown, avec des intertitres `##` et des liens vers les pages du site.
+```
+
+Un article daté dans le futur n'apparaît qu'à partir de sa date (heure de Paris). Il faut redéployer pour
+publier : les articles font partie du build. Le fil de la page mélange les articles et des brèves calculées
+(affaires mises à jour, bilans du mois et de l'année), qui renvoient vers les pages existantes.
 
 Le numéro de fiche passe dans l'adresse avec `_` à la place de `/` : `sr/03006/26` → `/rappel/sr_03006_26`.
 

@@ -1,0 +1,84 @@
+---
+// Un article de la rubrique Actualités, écrit en Markdown (src/content/actualites/), publié
+// en NewsArticle pour les moteurs. Les articles datés dans le futur ou en brouillon donnent 404.
+import { render } from "astro:content";
+import BoutonPartager from "../../components/BoutonPartager.astro";
+import Base from "../../layouts/Base.astro";
+import { article, articles, jourLisible } from "../../lib/actualites.ts";
+
+const x = await article(Astro.params.slug ?? "");
+if (!x) return new Response(null, { status: 404 });
+const { Content, headings } = await render(x);
+const d = x.data;
+const jour = d.date.toISOString().slice(0, 10);
+const maj = d.maj?.toISOString().slice(0, 10);
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const url = new URL(`/actualites/${x.id}`, site).href;
+const autres = (await articles()).filter((a) => a.id !== x.id).slice(0, 3);
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  headline: d.titre,
+  description: d.description,
+  datePublished: jour,
+  dateModified: maj ?? jour,
+  inLanguage: "fr-FR",
+  mainEntityOfPage: url,
+  image: [new URL(d.image ?? "/og.png", site).href],
+  author: { "@type": "Organization", name: "Rappelle", url: site.href },
+  publisher: { "@type": "Organization", name: "Rappelle", url: site.href, logo: { "@type": "ImageObject", url: new URL("/apple-touch-icon.png", site).href } },
+  isBasedOn: "https://rappel.conso.gouv.fr",
+};
+const sommaire = headings.filter((h) => h.depth === 2);
+---
+<Base titre={d.titre} rubrique="actualites" description={d.description} image={d.image ?? null} imageLarge={!!d.image} ariane={[["Actualités", "/actualites"], [d.titre]]} jsonLd={jsonLd} flux="/actualites/flux.xml" noindex={d.brouillon}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/actualites">Actualités</a></p>
+      <p class="actu-genre">{d.genre}{d.brouillon && " · brouillon, non publié"}</p>
+      <h1>{d.titre}</h1>
+      <p class="reponse-page">{d.description}</p>
+      <p class="sous">
+        Publié le <time datetime={jour}>{jourLisible(jour)}</time>{maj && maj !== jour && <>, mis à jour le <time datetime={maj}>{jourLisible(maj)}</time></>}
+        · Rappelle, d'après les données de RappelConso (DGCCRF)
+      </p>
+    </div>
+  </div>
+  <div class="actu-grille">
+    <article class="rubrique page-texte actu-corps"><Content /></article>
+    <aside class="actu-cote">
+      {sommaire.length > 2 && (
+        <nav class="info-sommaire" aria-label="Sur cette page">
+          <p>Sur cette page</p>
+          <ol>{sommaire.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ol>
+        </nav>
+      )}
+      <div class="rubrique"><BoutonPartager url={url} texte={d.titre} type="actualite" /></div>
+      {autres.length > 0 && (
+        <nav class="rubrique actu-autres" aria-labelledby="t-autres">
+          <h2 id="t-autres">À lire aussi</h2>
+          <ul>{autres.map((a) => <li><a href={`/actualites/${a.id}`}>{a.data.titre}</a></li>)}</ul>
+          <p><a href="/actualites">Toutes les actualités</a></p>
+        </nav>
+      )}
+    </aside>
+  </div>
+</Base>
+
+<style is:global>
+  .actu-grille { display: grid; gap: 12px; padding-bottom: 14px; align-items: start; }
+  @media (min-width: 960px) { .actu-grille { grid-template-columns: minmax(0, 1fr) 300px; } .actu-cote { position: sticky; top: 12px; } }
+  .actu-cote { display: grid; gap: 12px; }
+  .actu-corps { max-width: none; }
+  .actu-corps > * { max-width: 72ch; }
+  .actu-corps h2 { scroll-margin-top: 12px; }
+  .actu-genre { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--main-2); }
+  .actu-corps table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
+  .actu-corps th, .actu-corps td { padding: 5px 6px; border-top: 1px solid var(--filet); text-align: left; }
+  .actu-corps blockquote { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--main-moyen); background: var(--fond); }
+  .actu-autres h2 { font-size: 16px; margin: 0 0 6px; }
+  .actu-autres ul { margin: 0 0 8px; padding-left: 18px; font-size: 14px; }
+  .actu-autres li { margin-bottom: 4px; }
+  .actu-autres p { margin: 0; font-size: 14px; }
+  .page-tete .actu-genre { margin: 0 0 4px; }
+</style>

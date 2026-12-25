@@ -1,0 +1,92 @@
+---
+// Actualités : les articles de Rappelle (analyses, bilans) et le fil des brèves tirées des
+// données (affaires, bilans du mois), le plus récent d'abord (lib/actualites.ts).
+import Base from "../../layouts/Base.astro";
+import { articles, journal, jourLisible } from "../../lib/actualites.ts";
+
+const [arts, fil] = await Promise.all([articles(), journal()]);
+const une = arts.slice(0, 3);
+const description = "Les actualités des rappels de produits en France : analyses, bilans du mois et affaires qui ont donné plusieurs rappels, d'après les données de RappelConso.";
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: "Actualités des rappels de produits",
+  description,
+  url: new URL("/actualites", site).href,
+  inLanguage: "fr-FR",
+  mainEntity: {
+    "@type": "ItemList",
+    itemListElement: fil.slice(0, 20).map((e, i) => ({ "@type": "ListItem", position: i + 1, url: new URL(e.href, site).href, name: e.titre })),
+  },
+};
+---
+<Base titre="Actualités" rubrique="actualites" titrePage="Actualités des rappels de produits" ariane={[["Actualités"]]} description={description} jsonLd={jsonLd} flux="/actualites/flux.xml">
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Actualités</p>
+      <h1>Actualités des rappels</h1>
+      <p class="reponse-page">
+        Ce que les fiches de rappel ne disent pas une par une&nbsp;: les séries de rappels venant d'un même établissement, le bilan
+        de chaque mois et nos analyses des chiffres.
+      </p>
+    </div>
+  </div>
+
+  {une.length > 0 && (
+    <section class="rubrique a-la-une" aria-labelledby="t-une">
+      <h2 id="t-une">À la une</h2>
+      <ul class="cartes-actu">
+        {une.map((x) => (
+          <li>
+            <a href={`/actualites/${x.id}`}>
+              <span class="actu-genre">{x.data.genre}{x.data.brouillon && " · brouillon"}</span>
+              <b>{x.data.titre}</b>
+              <span class="actu-texte">{x.data.description}</span>
+              <time datetime={x.data.date.toISOString().slice(0, 10)}>{jourLisible(x.data.date.toISOString().slice(0, 10))}</time>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <section class="rubrique" aria-labelledby="t-fil">
+    <h2 id="t-fil">Le fil <a class="compte lien-flux" href="/actualites/flux.xml">flux RSS</a></h2>
+    <ol class="fil-actu">
+      {fil.map((e) => (
+        <li class={`fil-${e.type}`}>
+          <time datetime={e.jour}>{jourLisible(e.jour)}</time>
+          <div>
+            <span class="actu-genre">{e.genre}</span>
+            <a href={e.href}><b>{e.titre}</b></a>
+            <p>{e.texte}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+    <p class="note">
+      Plus ancien&nbsp;: <a href="/affaires">toutes les affaires depuis 2021</a> et <a href="/bilan">tous les bilans</a>.
+    </p>
+  </section>
+</Base>
+
+<style is:global>
+  .cartes-actu { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  @media (min-width: 800px) { .cartes-actu { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } .cartes-actu:has(> li:only-child) { max-width: 72ch; } }
+  .cartes-actu a { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 14px; border: 1px solid var(--filet); border-radius: 10px; color: inherit; text-decoration: none; background: #fff; }
+  .cartes-actu a:hover b { text-decoration: underline; }
+  .cartes-actu b { font-size: 18px; line-height: 1.25; }
+  .cartes-actu .actu-texte { font-size: 14px; color: var(--second); flex: 1; }
+  .cartes-actu time { font-size: 13px; color: var(--second); }
+  .actu-genre { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--main-2); }
+  .fil-actu { list-style: none; margin: 0; padding: 0; }
+  .fil-actu li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--filet); }
+  .fil-actu li:first-child { border-top: 0; }
+  .fil-actu time { font-size: 14px; color: var(--second); padding-top: 1px; }
+  .fil-actu p { margin: 2px 0 0; font-size: 14px; color: var(--second); }
+  .fil-actu .fil-article b { font-size: 17px; }
+  .fil-affaire .actu-genre { color: var(--ocre-texte); }
+  @media (max-width: 600px) { .fil-actu li { grid-template-columns: 1fr; } }
+  .lien-flux { font-weight: 400; }
+</style>

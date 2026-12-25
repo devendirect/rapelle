@@ -3,20 +3,21 @@
 // ou à lire par l'API, sous Licence Ouverte. Décrite en Dataset pour Google Dataset Search.
 import Base from "../../layouts/Base.astro";
 import { anneesDisponibles, resumeAnnees } from "../../lib/bilan.ts";
-import { COLONNES } from "../../lib/export.ts";
+import { TAILLE_MIN, affaires } from "../../lib/affaires.ts";
+import { COLONNES, COLONNES_AFFAIRES } from "../../lib/export.ts";
 import { dateLongue, nombre } from "../../lib/format.ts";
 import { derniereMiseAJour } from "../../lib/requetes.ts";
 
-const [annees, maj] = await Promise.all([resumeAnnees(), derniereMiseAJour()]);
+const [annees, maj, listeAffaires] = await Promise.all([resumeAnnees(), derniereMiseAJour(), affaires()]);
 const total = annees.reduce((t, a) => t + a.total, 0);
 const site = Astro.site ?? new URL("https://rappelle.fr");
 const lien = (chemin: string) => new URL(chemin, site).href;
-const description = `Les ${nombre(total)} rappels de produits publiés en France depuis 2021, enrichis par Rappelle (marques et enseignes reconnues, établissements agréés, zone de vente), en CSV ou par API, sous Licence Ouverte 2.0.`;
+const description = `Les ${nombre(total)} rappels de produits publiés en France depuis 2021, enrichis par Rappelle (marques et enseignes reconnues, établissements agréés, zone de vente, affaires regroupant les rappels d'un même établissement), en CSV ou par API, sous Licence Ouverte 2.0.`;
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "Dataset",
   name: "Rappels de produits en France, enrichis par Rappelle",
-  description: `Une ligne par fiche RappelConso publiée depuis 2021, avec la marque et les enseignes reconnues par Rappelle, les risques, les numéros d'agrément sanitaire, la zone de vente (nationale, régionale, locale) et les départements. Mis à jour chaque jour.`,
+  description: `Une ligne par fiche RappelConso publiée depuis 2021, avec la marque et les enseignes reconnues par Rappelle, les risques, les numéros d'agrément sanitaire, la zone de vente (nationale, régionale, locale), les départements et l'affaire dont fait partie la fiche. Un second fichier décrit les affaires : séries de rappels venant d'un même établissement. Mis à jour chaque jour.`,
   url: lien("/donnees"),
   inLanguage: "fr-FR",
   temporalCoverage: "2021-01-01/..",
@@ -27,6 +28,7 @@ const jsonLd = {
   ...(maj ? { dateModified: new Date(maj).toISOString().slice(0, 10) } : {}),
   distribution: [
     { "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: lien("/donnees/rappels.csv") },
+    { "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: lien("/donnees/affaires.csv") },
     { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: lien("/api/rappels") },
   ],
 };
@@ -39,7 +41,7 @@ const exempleApi = `${lien("/api/rappels")}?depuis=2026-12-01&jusqua=2026-12-31`
       <h1>Données ouvertes</h1>
       <p class="reponse-page">
         Les {nombre(total)} rappels de produits publiés en France depuis 2021, avec ce que Rappelle y ajoute&nbsp;: marques et
-        enseignes reconnues, établissements agréés, zone de vente traduite en départements. Libres de réutilisation, sous Licence
+        enseignes reconnues, établissements agréés, zone de vente traduite en départements, rappels regroupés en affaires. Libres de réutilisation, sous Licence
         Ouverte 2.0{maj && <>, mis à jour le {dateLongue(maj)}</>}.
       </p>
     </div>
@@ -50,6 +52,8 @@ const exempleApi = `${lien("/api/rappels")}?depuis=2026-12-01&jusqua=2026-12-31`
       <h2 id="t-telecharger">Télécharger</h2>
       <p><a class="btn plein bouton-csv" href="/donnees/rappels.csv" download>Toutes les fiches depuis 2021 (CSV)</a></p>
       <p class="note-donnees">Une ligne par fiche, séparateur point-virgule, encodage UTF-8&nbsp;: le fichier s'ouvre directement dans un tableur.</p>
+      <p><a class="btn bouton-csv" href="/donnees/affaires.csv" download>Les {nombre(listeAffaires.length)} affaires (CSV)</a></p>
+      <p class="note-donnees">Une ligne par <a href="/affaires">affaire</a>&nbsp;: au moins {TAILLE_MIN} fiches d'un même établissement, publiées à moins de 30 jours d'écart. Les fiches y renvoient par la colonne <code>affaire</code>.</p>
       <h3 class="petit-titre">Par année</h3>
       <ul class="annees-csv num">
         {anneesDisponibles().reverse().map((a) => {
@@ -72,9 +76,15 @@ const exempleApi = `${lien("/api/rappels")}?depuis=2026-12-01&jusqua=2026-12-31`
 
     <section class="rubrique colonnes" aria-labelledby="t-colonnes">
       <h2 id="t-colonnes">Les colonnes</h2>
+      <h3 class="petit-titre">Fichier des fiches</h3>
       <table class="tab-colonnes">
         <thead><tr><th scope="col">Colonne</th><th scope="col">Contenu</th></tr></thead>
         <tbody>{COLONNES.map(([c, d]) => <tr><th scope="row"><code>{c}</code></th><td>{d}</td></tr>)}</tbody>
+      </table>
+      <h3 class="petit-titre">Fichier des affaires</h3>
+      <table class="tab-colonnes">
+        <thead><tr><th scope="col">Colonne</th><th scope="col">Contenu</th></tr></thead>
+        <tbody>{COLONNES_AFFAIRES.map(([c, d]) => <tr><th scope="row"><code>{c}</code></th><td>{d}</td></tr>)}</tbody>
       </table>
       <p class="note-donnees">
         Une fiche correspond à un produit ou à une marque&nbsp;: un même incident en donne souvent plusieurs (voir les
