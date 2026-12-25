@@ -33,7 +33,7 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 - [Rappels en cours](${lien("/rappels")}) : liste filtrable par département, catégorie, risque, enseigne et période ; recherche par nom, marque ou code-barres (${lien("/rappels")}?q=…).
 - [Catégories](${lien("/categories")}) : alimentation, bébés et enfants, véhicules, maison, appareils électriques…
 - [Rappels par type de produit](${lien("/produits")}) : une page par produit souvent rappelé (${lien("/produits/merguez")}, poulet, fromage au lait cru, saumon, jouets, produits pour bébé…). Chacune commence par une phrase datée : combien de rappels sont en cours, et le plus récent.
-- [Risques](${lien("/risques")}) : Listeria, salmonelle, allergènes non déclarés, botulisme… expliqués simplement, avec les rappels liés.
+- [Risques](${lien("/risques")}) : Listeria, salmonelle, allergènes non déclarés, botulisme… expliqués simplement, avec les rappels liés. Pour Listeria, salmonelle, botulisme, E. coli et allergènes non déclarés, un guide santé sourcé (Santé publique France, Institut Pasteur, Santé.fr) : symptômes et délai, personnes exposées, que faire si l'on a consommé le produit, bons gestes à la maison.
 - [Marques](${lien("/marques")}) et [enseignes](${lien("/enseignes")}) : les rappels par marque et par magasin.
 - [Rappels par département](${lien("/departements")}) : une page par département (${lien("/departements/973-guyane")}). Elle commence par une phrase datée : rappels en cours propres au département, à sa région, puis nationaux. Elle cite aussi les établissements du département qui ont fabriqué des produits rappelés et les enseignes concernées.
 - [Carte des rappels locaux](${lien("/carte")}) : nombre de rappels limités à un département, rapporté à la population.
@@ -50,6 +50,7 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 ## À propos
 
 - [Comment fonctionne Rappelle](${lien("/a-propos")}) : source, fréquence de mise à jour, limites.
+- [Notre méthode](${lien("/methode")}) : comment les fiches sont lues (codes-barres, zone de vente, marques, enseignes, établissements), comment les chiffres sont calculés, définition des affaires et des bilans, sources des guides santé.
 - [Mentions légales](${lien("/mentions-legales")}) : éditeur, hébergeur, sources et licences des données.
 `;
   return new Response(texte, {

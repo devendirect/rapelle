@@ -5,7 +5,7 @@
 import Base from "../layouts/Base.astro";
 
 interface Props {
-  page: "que-faire" | "a-propos" | "confidentialite" | "mentions-legales";
+  page: "que-faire" | "a-propos" | "methode" | "confidentialite" | "mentions-legales";
   titre: string;
   h1?: string;
   sous?: string;
@@ -16,6 +16,7 @@ const { page, titre, h1 = titre, sous, description } = Astro.props;
 const PAGES = [
   ["que-faire", "/que-faire", "Que faire ?"],
   ["a-propos", "/a-propos", "À propos"],
+  ["methode", "/methode", "Méthode"],
   ["confidentialite", "/confidentialite", "Confidentialité"],
   ["mentions-legales", "/mentions-legales", "Mentions légales"],
 ] as const;

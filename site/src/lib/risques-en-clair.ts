@@ -27,7 +27,7 @@ export interface EnClair {
 export const EN_CLAIR: Record<string, EnClair> = {
   "listeria-monocytogenes": {
     resume: "La bactérie la plus souvent en cause dans les rappels alimentaires.",
-    texte: "La listériose donne de la fièvre, parfois avec maux de tête et courbatures. Les signes peuvent apparaître jusqu'à 8 semaines après le repas.",
+    texte: "La listériose donne de la fièvre, parfois avec maux de tête et courbatures. Les signes peuvent apparaître jusqu'à 1 à 2 mois après le repas.",
     attention: "Femmes enceintes, personnes âgées ou immunodéprimées : soyez particulièrement attentifs à ces signes.",
   },
   salmonella: {

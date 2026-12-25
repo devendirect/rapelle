@@ -3,10 +3,11 @@ import Histogramme from "../../components/Histogramme.astro";
 import PageDetail from "../../components/PageDetail.astro";
 import Parts from "../../components/Parts.astro";
 import Base from "../../layouts/Base.astro";
-import { nombre, nomSousCategorie } from "../../lib/format.ts";
+import { dateLongue, nombre, nomSousCategorie } from "../../lib/format.ts";
 import { departements, risque } from "../../lib/requetes.ts";
 import { description as descriptionCourte, phrase, resume } from "../../lib/resume.ts";
 import { EN_CLAIR, FAMILLES } from "../../lib/risques-en-clair.ts";
+import { GUIDES } from "../../lib/risques-guides.ts";
 
 const slug = Astro.params.slug ?? "";
 const [r, deps] = await Promise.all([risque(slug), departements()]);
@@ -30,8 +31,23 @@ const barres = r.parMois.map((m) => ({ cle: m.mois, libelle: MOIS[Number(m.mois.
 const rare = r.n === 0;
 const res = await resume("risque", slug, rare ? "tout" : "12m");
 const reponse = res ? phrase("risque", r.nom, res) : null;
+// Guide santé sourcé, pour les risques les plus fréquents (lib/risques-guides.ts).
+const guide = GUIDES[slug];
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const jsonLd = guide && {
+  "@context": "https://schema.org",
+  "@type": "Article",
+  headline: guide.titre,
+  inLanguage: "fr-FR",
+  url: new URL(`/risques/${slug}`, site).href,
+  dateModified: guide.relu,
+  author: { "@id": new URL("/#organisation", site).href },
+  publisher: { "@id": new URL("/#organisation", site).href },
+  isPartOf: { "@id": new URL("/#site", site).href },
+  citation: guide.sources.map((s) => s.url),
+};
 ---
-<Base titre={r.nom} rubrique="risques" ariane={[["Risques", "/risques"], [r.nom]]} description={reponse ? descriptionCourte(reponse) : rare ? `${r.nom} : ${r.depuis2021} rappels de produits depuis 2021.` : `${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
+<Base titre={r.nom} rubrique="risques" jsonLd={jsonLd} ariane={[["Risques", "/risques"], [r.nom]]} description={reponse ? descriptionCourte(reponse) : rare ? `${r.nom} : ${r.depuis2021} rappels de produits depuis 2021.` : `${r.nom} : ${r.n} rappels de produits en 12 mois, dont ${r.enCours} en cours.`}>
   <div class="page-tete">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href="/risques">Risques</a> / {r.nom}</p>
@@ -76,9 +92,39 @@ const reponse = res ? phrase("risque", r.nom, res) : null;
       </>
     )}
   </PageDetail>
+  {guide && (
+    <article class="rubrique guide-risque" aria-labelledby="t-guide">
+      <h2 id="t-guide">{guide.titre}</h2>
+      <div class="guide-corps">
+        {guide.sections.map((s) => (
+          <section>
+            <h3>{s.titre}</h3>
+            {s.paragraphes?.map((p) => <p>{p}</p>)}
+            {s.liste && <ul>{s.liste.map((l) => <li>{l}</li>)}</ul>}
+          </section>
+        ))}
+      </div>
+      <div class="guide-sources">
+        <h3>Sources</h3>
+        <ul>
+          {guide.sources.map((s) => <li><a href={s.url} rel="external">{s.nom}</a>{s.maj && ` (${s.maj})`}</li>)}
+        </ul>
+        <p class="note">Sources relues par Rappelle le {dateLongue(guide.relu)}. Ce guide informe sans remplacer l'avis d'un médecin. En cas d'urgence, appelez le 15. Voir aussi <a href="/methode">notre méthode</a>.</p>
+      </div>
+    </article>
+  )}
 </Base>
 
 <style is:global>
+  .guide-risque { margin-bottom: 14px; }
+  .guide-corps { display: grid; gap: 4px 28px; }
+  @media (min-width: 900px) { .guide-corps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .guide-corps h3 { margin: 10px 0 4px; font-size: 16px; color: var(--encre); }
+  .guide-corps p, .guide-corps li { line-height: 1.55; max-width: 70ch; }
+  .guide-corps ul { margin: 0 0 8px; padding-left: 1.2em; display: grid; gap: 4px; }
+  .guide-sources { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--filet); font-size: 14px; }
+  .guide-sources h3 { margin: 0 0 4px; font-size: 14px; }
+  .guide-sources ul { margin: 0 0 6px; padding-left: 1.2em; }
   .dep-risque { display: grid; gap: 4px; min-width: min(100%, 300px); }
   .dep-risque label { font-weight: 700; color: var(--encre); font-size: 14px; }
   .dep-risque select { width: 100%; min-height: 42px; border: 2px solid var(--encre); border-radius: 10px; padding: 0 10px; font-size: 15px; background: var(--papier); }

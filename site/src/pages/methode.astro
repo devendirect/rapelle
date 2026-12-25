@@ -1,0 +1,75 @@
+---
+// Méthode : comment Rappelle lit les fiches, calcule ses chiffres, regroupe les affaires,
+// fait ses bilans et rédige ses guides santé. Complète « À propos » (source, indépendance,
+// financement) par le détail des règles appliquées.
+import PageInfo from "../components/PageInfo.astro";
+import { TAILLE_MIN } from "../lib/affaires.ts";
+import { GUIDES } from "../lib/risques-guides.ts";
+import { dateLongue } from "../lib/format.ts";
+
+const guides = Object.entries(GUIDES);
+const relu = guides.map(([, g]) => g.relu).sort().at(-1);
+---
+<PageInfo page="methode" titre="Méthode" h1="Notre méthode" sous="Comment Rappelle lit les fiches officielles, calcule ses chiffres et vérifie ses explications." description="Comment Rappelle lit les fiches de RappelConso, reconnaît marques, enseignes et établissements, calcule ses chiffres, regroupe les affaires et source ses guides santé.">
+  <h2>Une seule source pour les rappels</h2>
+  <p>
+    Tous les rappels viennent de <a href="https://rappel.conso.gouv.fr" rel="external">RappelConso</a> (DGCCRF), repris
+    automatiquement chaque matin. Chaque changement d'une fiche est conservé&nbsp;: la page du rappel montre ce qui a été
+    modifié et quand. Une fiche retirée par la source n'est plus affichée ni comptée. La fiche officielle fait toujours foi.
+  </p>
+
+  <h2>Ce que Rappelle lit dans chaque fiche</h2>
+  <ul>
+    <li><b>Codes-barres, lots et dates</b>&nbsp;: extraits du texte de la fiche, et les codes-barres vérifiés (clé de contrôle), pour que vous puissiez comparer avec votre emballage ou scanner le produit.</li>
+    <li><b>Zone de vente</b>&nbsp;: le texte libre de la fiche est traduit en départements et en régions. Quand il ne l'est pas, la page l'indique («&nbsp;zone non précisée&nbsp;»).</li>
+    <li><b>Marques et enseignes</b>&nbsp;: reconnues à partir de listes tenues à la main. Un nom inconnu n'est jamais rattaché au hasard&nbsp;: il reste tel qu'écrit dans la fiche, en attendant d'être vérifié.</li>
+    <li><b>Établissement</b>&nbsp;: lu dans la marque de salubrité (l'ovale «&nbsp;FR 00.000.000 CE&nbsp;»), puis nommé grâce à la liste publique Alim'confiance du ministère de l'Agriculture. Il désigne l'atelier qui a préparé ou conditionné le produit, pas forcément la marque.</li>
+    <li><b>Compléments</b>&nbsp;: photo Open Food Facts quand la fiche n'en a pas, alertes européennes Safety Gate pour le même code-barres, zones de production des coquillages.</li>
+  </ul>
+
+  <h2>Comment les chiffres sont calculés</h2>
+  <ul>
+    <li>On compte des <b>fiches de rappel</b>&nbsp;: une fiche correspond à un produit ou à une marque, et un même incident en donne souvent plusieurs.</li>
+    <li>Les dates sont celles de publication, à l'heure de Paris. «&nbsp;12 mois&nbsp;» veut dire les 12 mois qui précèdent le jour de la visite.</li>
+    <li>Les rubriques fourre-tout de la source («&nbsp;Autre risque&nbsp;», «&nbsp;Autres&nbsp;») ne sont jamais présentées comme «&nbsp;le plus fréquent&nbsp;».</li>
+    <li>Les phrases en tête des pages (marques, enseignes, catégories, risques, départements) sont recalculées sur la base à chaque visite, ou toutes les heures pour les plus lourdes.</li>
+    <li>Être cité souvent ne veut pas dire être en cause&nbsp;: une enseigne qui vend beaucoup de références apparaît mécaniquement plus souvent.</li>
+  </ul>
+
+  <h2>Les affaires</h2>
+  <p>
+    Une <a href="/affaires">affaire</a> réunit au moins {TAILLE_MIN} fiches qui citent le même établissement agréé, chacune
+    publiée moins de 30 jours après la précédente. Quand les mêmes fiches citent deux établissements, une seule
+    affaire est gardée, celle qui en réunit le plus. Ce regroupement est fait par Rappelle&nbsp;: il ne vient pas de l'administration.
+  </p>
+
+  <h2>Les bilans annuels</h2>
+  <p>
+    Les <a href="/bilan">bilans</a> comptent toutes les fiches publiées pendant l'année, depuis 2021 (les années précédentes
+    ne comptent que quelques dizaines de fiches dans la source). L'année en cours est un bilan provisoire, comparé à la même
+    période de l'année d'avant. Chaque bilan est téléchargeable en CSV, une ligne par fiche, sous Licence Ouverte&nbsp;: citez
+    «&nbsp;Rappelle, d'après RappelConso (DGCCRF)&nbsp;».
+  </p>
+
+  <h2>Les guides santé</h2>
+  <p>
+    Les explications sur les risques les plus fréquents ({guides.map(([slug], i) => <>{i > 0 && ", "}<a href={`/risques/${slug}`}>{GUIDES[slug]!.titre.replace(/ :.*$/, "")}</a></>)})
+    reprennent uniquement des pages officielles (Santé publique France, Institut Pasteur, Santé.fr, Service-public.fr),
+    citées en bas de chaque guide avec leur date. Quand deux sources donnent des chiffres différents, le chiffre est attribué
+    à sa source. Les sources sont relues au moins une fois par an{relu && <>, la dernière fois le {dateLongue(relu)}</>}.
+    Ces guides informent sans remplacer l'avis d'un médecin.
+  </p>
+
+  <h2>Une erreur&nbsp;?</h2>
+  <p>
+    Une marque mal reconnue, une zone de vente fausse, une phrase ambiguë&nbsp;: écrivez à
+    <a href="mailto:contact@rappelle.fr">contact@rappelle.fr</a> en donnant l'adresse de la page. Les corrections portent sur
+    ce que Rappelle ajoute&nbsp;; le contenu des fiches relève de RappelConso.
+  </p>
+  <Fragment slot="cote">
+    <h2>En bref</h2>
+    <p>Source unique&nbsp;: RappelConso (DGCCRF), reprise chaque jour.</p>
+    <p>Chiffres recalculés en continu, définitions publiées ici.</p>
+    <p>Guides santé tirés de sources officielles, datées.</p>
+  </Fragment>
+</PageInfo>
