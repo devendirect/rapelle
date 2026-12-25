@@ -39,12 +39,12 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 - [Carte des rappels locaux](${lien("/carte")}) : nombre de rappels limités à un département, rapporté à la population.
 - [Près de chez moi](${lien("/pres-de-chez-moi")}) : les rappels en cours dans les magasins d'une commune.
 - [Affaires](${lien("/affaires")}) : les fiches d'un même incident réunies sur une page (même établissement agréé, publiées à moins de 30 jours d'intervalle) : réponse datée, comment reconnaître le produit grâce à la marque de salubrité, chronologie, marques, enseignes et liste des fiches. RappelConso publie ces fiches une à une.
-- [Bilans annuels](${lien("/bilan")}) : une page par année depuis 2021 (${lien(`/bilan/${derniereAnnee}`)}), avec des chiffres calculés par Rappelle : nombre de rappels et écart avec l'année d'avant, risques en alimentation (dont la part de la Listeria), catégories, marques, enseignes, incidents qui ont donné le plus de fiches. Chaque page commence par une réponse datée et une liste « À retenir ».
+- [Bilans annuels](${lien("/bilan")}) : une page par année depuis 2021 (${lien(`/bilan/${derniereAnnee}`)}), avec des chiffres calculés par Rappelle : nombre de rappels et écart avec l'année d'avant, risques en alimentation (dont la part de la Listeria), catégories, marques, enseignes, incidents qui ont donné le plus de fiches. Chaque page commence par une réponse datée et une liste « À retenir ». Un bilan par mois aussi (${lien(`/bilan/${derniereAnnee}/01`)}), comparé au même mois de l'année d'avant, avec les affaires du mois et les rappels locaux par département.
 
 ## Données
 
 - [Flux RSS](${lien("/flux.xml")}) : les derniers rappels, filtrables avec les mêmes paramètres que la liste (${lien("/flux.xml?categorie=alimentation")}).
-- Données des bilans en CSV, une ligne par fiche avec la marque et les enseignes reconnues : ${lien(`/bilan/${derniereAnnee}.csv`)} (Licence Ouverte 2.0).
+- [Données ouvertes](${lien("/donnees")}) : toutes les fiches depuis 2021 en un CSV (${lien("/donnees/rappels.csv")}) ou par année (${lien(`/bilan/${derniereAnnee}.csv`)}), et une API JSON sans clé (${lien("/api/rappels")}?depuis=AAAA-MM-JJ&jusqua=AAAA-MM-JJ), avec la marque et les enseignes reconnues, les établissements et la zone de vente. Licence Ouverte 2.0.
 - [Plan du site](${lien("/sitemap.xml")}) : toutes les fiches, avec leur date de mise à jour.
 
 ## À propos

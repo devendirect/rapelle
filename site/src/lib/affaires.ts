@@ -168,3 +168,7 @@ export const de = (mot: string): string => (/^[aeiouyhâéèêîôû]/i.test(mot
 /** Nom de risque dans une phrase : « pour Listeria », mais « pour défaut de fabrication ». */
 export const risqueDansPhrase = (nom: string): string =>
   /^(Listeria|Salmonelle|E\. coli|Bacillus|Campylobacter|Clostridium|Norovirus|Pseudomonas|Staphylocoque|Vibrio)/.test(nom) ? nom : nom.charAt(0).toLowerCase() + nom.slice(1);
+
+/** Le même nom, au milieu d'une phrase : « liées à un établissement de Vienne ». */
+export const nomAffaireDansPhrase = (a: Pick<Affaire, "nom" | "commune" | "agrement">): string =>
+  a.nom ? nomEtablissement(a.nom) : a.commune ? `un établissement ${de(a.commune)}${a.commune}` : `l'établissement ${numeroAgrement(a.agrement)}`;

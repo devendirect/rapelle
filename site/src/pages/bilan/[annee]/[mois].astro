@@ -1,0 +1,230 @@
+---
+// Bilan d'un mois (« rappels de produits en novembre 2026 ») : réponse datée, phrases à
+// retenir, jour par jour, catégories, risques, affaires du mois, départements (pour la presse
+// locale), enseignes. Comparé au même mois de l'année d'avant et au mois précédent.
+import Histogramme from "../../../components/Histogramme.astro";
+import Base from "../../../layouts/Base.astro";
+import { nomAffaire, nomAffaireDansPhrase, risqueDansPhrase } from "../../../lib/affaires.ts";
+import { bilanMois, moisDisponibles, moisIndexable } from "../../../lib/bilan-mois.ts";
+import { dateCourte, dateLongue, nombre, nomCategorie, pourcent } from "../../../lib/format.ts";
+import { chiffresDepartements } from "../../../lib/requetes.ts";
+
+const annee = Number(Astro.params.annee);
+const mois = Number(Astro.params.mois);
+const valide = /^\d{4}$/.test(Astro.params.annee ?? "") && /^(0[1-9]|1[0-2])$/.test(Astro.params.mois ?? "");
+const b = valide ? await bilanMois(annee, mois) : null;
+if (!b) return new Response(null, { status: 404 });
+const deps = await chiffresDepartements();
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const pad = (n: number) => String(n).padStart(2, "0");
+const nomMois = (a: number, m: number) => `${MOIS[m - 1]} ${a}`;
+const ici = nomMois(annee, mois);
+const enMois = `en ${ici}`;
+const pc = (n: number, total: number) => (total > 0 ? (n * 100) / total : 0);
+const ecart = (n: number, prec: number): string | null => {
+  if (prec === 0) return null;
+  const e = ((n - prec) * 100) / prec;
+  if (Math.abs(e) < 1) return "stable";
+  return `${e > 0 ? "+" : "−"}${Math.round(Math.abs(e))} %`;
+};
+const sensEcart = (n: number, prec: number) => (prec === 0 || Math.abs(n - prec) * 100 < prec ? "" : n > prec ? "hausse" : "baisse");
+
+const prec: [number, number] = mois === 1 ? [annee - 1, 12] : [annee, mois - 1];
+const liste = moisDisponibles();
+const rang = liste.findIndex(([a, m]) => a === annee && m === mois);
+const avant = liste[rang - 1];
+const apres = liste[rang + 1];
+const periode = b.complete ? enMois : `du 1er au ${dateLongue(b.jusquAu)}`;
+const memeMoisAvant = b.complete ? nomMois(annee - 1, mois) : `la même période de ${nomMois(annee - 1, mois)}`;
+const eAn = ecart(b.total, b.totalAnPrec);
+const eMois = b.totalMoisPrec !== null ? ecart(b.total, b.totalMoisPrec) : null;
+const risqueAlim = b.risquesAlim[0];
+const affaire = b.affaires[0];
+const depTop = b.departements[0];
+const nomDep = (code: string) => deps.find((d) => d.code === code);
+const enseigne = b.enseignes[0];
+
+const comparaisons = [
+  eAn && `${eAn === "stable" ? "un nombre stable" : eAn} par rapport à ${memeMoisAvant} (${nombre(b.totalAnPrec)})`,
+  eMois && b.totalMoisPrec !== null && `${eMois === "stable" ? "stable" : eMois} par rapport à ${nomMois(...prec)} (${nombre(b.totalMoisPrec)})`,
+].filter(Boolean);
+const reponse = `${b.complete ? `En ${ici}` : `Du 1er au ${dateLongue(b.jusquAu)}`}, ${nombre(b.total)} rappels de produits ont été publiés en France sur RappelConso${comparaisons.length ? `, soit ${comparaisons.join(" et ")}` : ""}. L'alimentation en représente ${pourcent(pc(b.alimentation, b.total))}${
+  risqueAlim ? `, et le premier risque cité y est : ${risqueAlim.nom} (${pourcent(pc(risqueAlim.n, b.alimentation))} des rappels alimentaires)` : ""
+}.`;
+
+const aRetenir: string[] = [];
+if (affaire) aRetenir.push(`L'affaire du mois : ${nombre(affaire.nMois)} fiches liées à ${nomAffaireDansPhrase(affaire)}${affaire.commune && affaire.nom ? ` (${affaire.commune})` : ""}${affaire.risque ? ` (risque : ${risqueDansPhrase(affaire.risque.nom)})` : ""}${affaire.n > affaire.nMois ? `, ${nombre(affaire.n)} fiches en tout` : ""}.`);
+if (depTop && depTop.n >= 2) {
+  // Plusieurs départements à égalité : on les cite ensemble plutôt que d'en désigner un.
+  const exaequo = b.departements.filter((d) => d.n === depTop.n).map((d) => nomDep(d.code)?.nom ?? d.code);
+  aRetenir.push(exaequo.length === 1
+    ? `Département le plus concerné par des rappels locaux (vente limitée à quelques départements) : ${exaequo[0]} (${depTop.code}), avec ${nombre(depTop.n)} rappels.`
+    : `Départements les plus concernés par des rappels locaux : ${exaequo.slice(0, 3).join(", ")}${exaequo.length > 3 ? ` et ${exaequo.length - 3} autres` : ""}, avec ${nombre(depTop.n)} rappels chacun.`);
+}
+if (enseigne) aRetenir.push(`${enseigne.nom} est l'enseigne la plus citée parmi les distributeurs : ${nombre(enseigne.n)} rappels, soit ${pourcent(pc(enseigne.n, b.total))} des fiches du mois.`);
+if (b.risquesAutres[0]) aRetenir.push(`Hors alimentation (${nombre(b.autres)} rappels), premier risque : ${b.risquesAutres[0].nom} (${nombre(b.risquesAutres[0].n)}).`);
+
+const titrePage = b.complete
+  ? `Rappels de produits en ${ici} : ${nombre(b.total)} rappels, le bilan du mois`
+  : `Rappels de produits en ${ici} : bilan provisoire au ${dateLongue(b.jusquAu)}`;
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Article",
+  headline: b.complete ? `Rappels de produits en ${ici} : le bilan du mois` : `Rappels de produits en ${ici} : bilan provisoire`,
+  description: reponse,
+  inLanguage: "fr-FR",
+  url: new URL(`/bilan/${annee}/${pad(mois)}`, site).href,
+  dateModified: b.jusquAu,
+  author: { "@id": new URL("/#organisation", site).href },
+  publisher: { "@id": new URL("/#organisation", site).href },
+  isPartOf: { "@id": new URL("/#site", site).href },
+};
+const barres = b.parJour.map((j) => ({ cle: String(j.jour), libelle: j.jour === 1 || j.jour % 5 === 0 ? String(j.jour) : "", n: j.n }));
+const finMois = mois === 12 ? `${annee}-12-31` : new Date(Date.UTC(annee, mois, 0)).toISOString().slice(0, 10);
+const api = `/api/rappels?${new URLSearchParams({ depuis: `${annee}-${pad(mois)}-01`, jusqua: b.complete ? finMois : b.jusquAu })}`;
+const lienMois = ([a, m]: [number, number]) => `/bilan/${a}/${pad(m)}`;
+---
+<Base titre={`Bilan ${ici}`} titrePage={titrePage} ariane={[["Bilans", "/bilan"], [String(annee), `/bilan/${annee}`], [MOIS[mois - 1]!]]} description={reponse} jsonLd={jsonLd} noindex={!moisIndexable(annee, mois)}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/bilan">Bilans</a> / <a href={`/bilan/${annee}`}>{annee}</a> / {MOIS[mois - 1]}</p>
+      <h1>Rappels de produits en {ici}&nbsp;: {b.complete ? "le bilan du mois" : "bilan provisoire"}</h1>
+      <p class="reponse-page">{reponse}</p>
+      <nav class="mois-nav" aria-label="Autres mois">
+        {avant && <a href={lienMois(avant)} rel="prev">← {nomMois(...avant)}</a>}
+        <a href={`/bilan/${annee}`}>Le bilan {annee}</a>
+        {apres && <a href={lienMois(apres)} rel="next">{nomMois(...apres)} →</a>}
+      </nav>
+    </div>
+  </div>
+
+  <div class="bilan-grille">
+    {aRetenir.length > 0 && (
+      <section class="rubrique retenir" aria-labelledby="t-retenir">
+        <h2 id="t-retenir">À retenir</h2>
+        <ul>{aRetenir.map((p) => <li>{p}</li>)}</ul>
+      </section>
+    )}
+
+    <section class="rubrique" aria-labelledby="t-jours">
+      <h2 id="t-jours">Jour par jour</h2>
+      <div class="chiffre"><b>{nombre(b.total)}</b><span>rappels {periode}{eAn && <> · <em class={sensEcart(b.total, b.totalAnPrec)}>{eAn}</em> sur un an</>}</span></div>
+      <Histogramme valeurs={barres} enCours={!b.complete} description={`Rappels par jour ${periode} : ${b.parJour.map((j) => `le ${j.jour} : ${j.n}`).join(", ")}`} />
+      <p class="note-bilan">
+        {nombre(b.portee.nationale)} rappels concernaient des produits vendus dans toute la France, {nombre(b.portee.regionale)} une ou
+        plusieurs régions, {nombre(b.portee.locale)} quelques départements ou magasins.
+        {b.modifiees > 0 && <> {nombre(b.modifiees)} {b.modifiees > 1 ? "fiches ont été modifiées" : "fiche a été modifiée"} après publication.</>}
+      </p>
+    </section>
+
+    <section class="rubrique" aria-labelledby="t-cat">
+      <h2 id="t-cat">Par catégorie</h2>
+      <table class="tab-bilan num">
+        <thead><tr><th scope="col">Catégorie</th><th scope="col">Rappels</th><th scope="col">Part</th><th scope="col">vs {MOIS[mois - 1]} {annee - 1}</th></tr></thead>
+        <tbody>
+          {b.categories.map((c) => (
+            <tr>
+              <th scope="row"><a href={`/categories/${c.slug}`}>{nomCategorie(c.slug)}</a></th>
+              <td>{nombre(c.n)}</td>
+              <td>{pourcent(pc(c.n, b.total))}</td>
+              <td class={sensEcart(c.n, c.nPrec)}>{ecart(c.n, c.nPrec) ?? "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="rubrique" aria-labelledby="t-risques">
+      <h2 id="t-risques">Risques en alimentation</h2>
+      <p class="note-bilan">Part des {nombre(b.alimentation)} rappels alimentaires du mois.</p>
+      <table class="tab-bilan num">
+        <thead><tr><th scope="col">Risque</th><th scope="col">Rappels</th><th scope="col">Part</th><th scope="col">{MOIS[mois - 1]} {annee - 1}</th></tr></thead>
+        <tbody>
+          {b.risquesAlim.map((r) => (
+            <tr>
+              <th scope="row"><a href={`/risques/${r.slug}`}>{r.nom}</a></th>
+              <td>{nombre(r.n)}</td>
+              <td>{pourcent(pc(r.n, b.alimentation))}</td>
+              <td class="sec">{b.alimentationPrec > 0 ? pourcent(pc(r.nPrec, b.alimentationPrec)) : "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    {b.affaires.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-affaires">
+        <h2 id="t-affaires">Les affaires du mois</h2>
+        <ol class="affaires num">
+          {b.affaires.slice(0, 8).map((a) => (
+            <li>
+              <a href={`/affaires/${a.slug}`}>{nomAffaire(a)}</a>
+              <span class="aff-n">{nombre(a.nMois)} {a.nMois > 1 ? "fiches" : "fiche"} ce mois-ci</span>
+              <span class="aff-d">{a.commune && `${a.commune} · `}{a.risque && `${a.risque.nom} · `}{a.n > a.nMois ? `${nombre(a.n)} fiches en tout, ` : ""}{a.debut === a.fin ? dateCourte(a.debut, true) : `${dateCourte(a.debut, true)} → ${dateCourte(a.fin, true)}`}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+
+    {b.departements.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-deps">
+        <h2 id="t-deps">Rappels locaux par département</h2>
+        <p class="note-bilan">Rappels de produits vendus seulement dans quelques départements ou magasins, en plus des rappels nationaux qui concernent toute la France.</p>
+        <table class="tab-bilan num">
+          <thead><tr><th scope="col">Département</th><th scope="col">Rappels locaux</th></tr></thead>
+          <tbody>
+            {b.departements.map((d) => {
+              const dep = nomDep(d.code);
+              return <tr><th scope="row">{dep ? <a href={`/departements/${dep.slug}`}>{dep.nom} ({d.code})</a> : d.code}</th><td>{nombre(d.n)}</td></tr>;
+            })}
+          </tbody>
+        </table>
+      </section>
+    )}
+
+    {b.enseignes.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-enseignes">
+        <h2 id="t-enseignes">Enseignes les plus citées</h2>
+        <p class="note-bilan">Être cité parmi les distributeurs ne veut pas dire être en cause.</p>
+        <table class="tab-bilan num">
+          <thead><tr><th scope="col">Enseigne</th><th scope="col">Rappels</th><th scope="col">{MOIS[mois - 1]} {annee - 1}</th></tr></thead>
+          <tbody>{b.enseignes.map((e) => <tr><th scope="row"><a href={`/enseignes/${e.slug}`}>{e.nom}</a></th><td>{nombre(e.n)}</td><td class="sec">{nombre(e.nPrec)}</td></tr>)}</tbody>
+        </table>
+      </section>
+    )}
+
+    <section class="rubrique methode" aria-labelledby="t-methode">
+      <h2 id="t-methode">Méthode et données</h2>
+      <p class="note-bilan">
+        Fiches de <a href="https://rappel.conso.gouv.fr" rel="external">RappelConso</a> (DGCCRF) publiées {periode}, à l'heure de Paris,
+        comparées au même mois de l'année d'avant{!b.complete && " sur les mêmes jours"}. Une fiche correspond à un produit ou à une marque.
+        Détail dans <a href="/methode">notre méthode</a>. Les fiches du mois en JSON&nbsp;: <a href={api}>API</a>&nbsp;; toutes les données&nbsp;: <a href="/donnees">page Données</a>.
+      </p>
+    </section>
+  </div>
+</Base>
+
+<style is:global>
+  .mois-nav { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; font-weight: 600; }
+  .bilan-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  @media (min-width: 900px) { .bilan-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bilan-grille .retenir, .bilan-grille .methode { grid-column: 1 / -1; } }
+  .retenir ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 95ch; }
+  .note-bilan { font-size: 14px; color: var(--second); }
+  .tab-bilan { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .tab-bilan th, .tab-bilan td { padding: 4px 6px; border-top: 1px solid var(--filet); text-align: right; font-weight: 400; }
+  .tab-bilan th:first-child { text-align: left; padding-left: 0; }
+  .tab-bilan thead th { border-top: 0; font-size: 12px; color: var(--second); font-weight: 600; }
+  .tab-bilan tbody td:nth-child(2) { font-weight: 700; color: var(--encre); }
+  .tab-bilan .sec { color: var(--second); }
+  .hausse { color: var(--brique-texte); }
+  .baisse { color: var(--sauge-texte); }
+  .affaires { margin: 0; padding-left: 1.4em; font-size: 14px; }
+  .affaires li { padding: 4px 0; border-top: 1px solid var(--filet); }
+  .affaires li:first-child { border-top: 0; }
+  .affaires a { font-weight: 600; }
+  .aff-n { margin-left: 8px; font-weight: 700; color: var(--encre); }
+  .aff-d { display: block; color: var(--second); font-size: 13px; }
+</style>

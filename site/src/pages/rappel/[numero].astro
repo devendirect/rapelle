@@ -31,6 +31,7 @@ import { construireReperes } from "../../lib/reperes.ts";
 import { EN_CLAIR } from "../../lib/risques-en-clair.ts";
 import { fiche as chargerFiche } from "../../lib/requetes.ts";
 import { affaireDeFiche, nomAffaire } from "../../lib/affaires.ts";
+import BoutonPartager from "../../components/BoutonPartager.astro";
 
 const numero = urlVersNumero(Astro.params.numero ?? "");
 const donnees = await chargerFiche(numero);
@@ -269,10 +270,14 @@ const descriptionPage = couper(
     .join(" "),
   200,
 );
+// Partage : message prêt à envoyer et image du rappel (lib/partage.ts).
+const urlPage = new URL(Astro.url.pathname, Astro.site ?? "https://rappelle.fr").href;
+const textePartage = `${f.statut === "close" ? "Rappel de produit (terminé)" : "Rappel de produit"} : ${titre}${marqueResume ? ` (${marqueResume})` : ""}${pourquoi}. Vérifiez si vous l'avez :`;
+const imagePartagePage = `/partage/${Astro.params.numero}.png`;
 // Pages « tous les rappels de merguez » du même type de produit (au plus deux, du plus précis au plus général).
 const typesProduit = typesDeFiche(f.libelle, f.modeles, f.categorie).slice(0, 2);
 ---
-<Base titre={titre} titrePage={titrePage} image={images[0]} jsonLd={jsonLd} ariane={[[nomCategorie(f.categorie), `/categories/${f.categorie}`], [titre]]} description={descriptionPage}>
+<Base titre={titre} titrePage={titrePage} image={imagePartagePage} imageLarge jsonLd={jsonLd} ariane={[[nomCategorie(f.categorie), `/categories/${f.categorie}`], [titre]]} description={descriptionPage}>
   <div class="titre">
     <div>
       <p class="ariane"><a href="/">Accueil</a> / <a href={`/categories/${f.categorie}`}>{nomCategorie(f.categorie)}</a> / {nomSousCategorie(f.sousCategorie)}</p>
@@ -290,6 +295,7 @@ const typesProduit = typesDeFiche(f.libelle, f.modeles, f.categorie).slice(0, 2)
           {typesProduit.map((t, i) => <>{i > 0 && " · "}<a href={`/produits/${t.slug}`}>Tous les rappels {t.de}</a></>)}
         </p>
       )}
+      <BoutonPartager url={urlPage} texte={textePartage} type="fiche" />
       {affaireLiee && (
         <p class="meta affaire-liee">
           Ce rappel fait partie d'une affaire&nbsp;: <a href={`/affaires/${affaireLiee.slug}`}>{affaireLiee.n} produits rappelés venant du même établissement</a> ({nomAffaire(affaireLiee)}{affaireLiee.risque && `, ${affaireLiee.risque.nom}`}).

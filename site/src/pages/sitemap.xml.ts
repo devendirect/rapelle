@@ -4,6 +4,7 @@ import type { APIRoute } from "astro";
 import { lignes } from "../lib/db.ts";
 import { urlEtablissement, urlFiche } from "../lib/format.ts";
 import { affaires } from "../lib/affaires.ts";
+import { moisDisponibles, moisIndexable } from "../lib/bilan-mois.ts";
 import { anneesDisponibles, bilanIndexable } from "../lib/bilan.ts";
 import { SEUIL_PAGE_PRODUIT } from "../lib/produits.ts";
 import { chiffresDepartements, chiffresProduits, departementIndexable } from "../lib/requetes.ts";
@@ -48,6 +49,7 @@ export const GET: APIRoute = async ({ site }) => {
     url("/que-faire"),
     url("/a-propos"),
     url("/methode"),
+    url("/donnees"),
     url("/confidentialite"),
     url("/mentions-legales"),
     url("/carte"),
@@ -58,6 +60,8 @@ export const GET: APIRoute = async ({ site }) => {
     ...listeAffaires.map((a) => url(`/affaires/${a.slug}`, new Date(`${a.fin}T12:00:00Z`))),
     // Bilans annuels (celui de l'année en cours à partir du 1er mars).
     ...anneesDisponibles().filter(bilanIndexable).map((a) => url(`/bilan/${a}`)),
+    // Bilans mensuels : seulement les mois terminés.
+    ...moisDisponibles().filter(([a, m]) => moisIndexable(a, m)).map(([a, m]) => url(`/bilan/${a}/${String(m).padStart(2, "0")}`)),
     ...categories.map((c) => url(`/categories/${c.slug}`)),
     ...departements.filter(departementIndexable).map((d) => url(`/departements/${d.slug}`)),
     ...produits.filter((p) => p.n >= SEUIL_PAGE_PRODUIT).map((p) => url(`/produits/${p.slug}`, p.dernier ?? undefined)),

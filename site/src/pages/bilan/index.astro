@@ -1,12 +1,15 @@
 ---
 // Liste des bilans annuels, du plus récent au plus ancien, avec le total de chaque année.
 import Base from "../../layouts/Base.astro";
+import { moisDisponibles } from "../../lib/bilan-mois.ts";
 import { anneeCourante, bilanIndexable, resumeAnnees } from "../../lib/bilan.ts";
 import { dateLongue, nombre, pourcent } from "../../lib/format.ts";
 
 const annees = (await resumeAnnees()).filter((a) => a.annee >= 2021).reverse();
 const derniere = annees.find((a) => a.complete);
 const courante = anneeCourante();
+const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const moisDe = (a: number) => moisDisponibles().filter(([x]) => x === a).map(([, m]) => m);
 const description = derniere
   ? `Bilans annuels des rappels de produits en France depuis 2021 : ${nombre(derniere.total)} rappels en ${derniere.annee}. Risques, catégories, marques, enseignes et incidents de chaque année, données en CSV.`
   : "Bilans annuels des rappels de produits en France depuis 2021.";
@@ -34,6 +37,7 @@ const description = derniere
               {a.alimentation > 0 && <> · Listeria dans {pourcent((a.listeriaAlim * 100) / a.alimentation)} des rappels alimentaires</>}
             </span>
           </a>
+          <p class="mois-l">{moisDe(a.annee).map((m, i) => <>{i > 0 && " · "}<a href={`/bilan/${a.annee}/${String(m).padStart(2, "0")}`}>{MOIS_COURTS[m - 1]}</a></>)}</p>
         </li>
       ))}
     </ul>
@@ -44,10 +48,11 @@ const description = derniere
 <style is:global>
   .liste-bilans { margin-bottom: 14px; }
   .liste-bilans ul { list-style: none; margin: 0; padding: 0; }
-  .liste-bilans a { display: grid; grid-template-columns: 4em 1fr; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--texte); }
-  .liste-bilans li:first-child a { border-top: 0; }
-  .liste-bilans a:hover { background: var(--tint); }
+  .liste-bilans li > a { display: grid; grid-template-columns: 4em 1fr; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--texte); }
+  .liste-bilans li:first-child > a { border-top: 0; }
+  .liste-bilans li > a:hover { background: var(--tint); }
   .liste-bilans b { grid-row: span 2; font-size: 22px; color: var(--main); font-stretch: 80%; }
   .liste-bilans span { color: var(--encre); font-weight: 600; }
+  .liste-bilans .mois-l { margin: -4px 0 8px calc(4em + 12px); font-size: 13px; color: var(--second); }
   .liste-bilans .sec { color: var(--second); font-weight: 400; font-size: 14px; }
 </style>

@@ -161,6 +161,7 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
       </div>
       <h3 class="petit-titre">Rappels par mois</h3>
       <Histogramme valeurs={barres} enCours={!b.complete} description={`Rappels par mois ${periode} : ${b.parMois.map((m) => `${MOIS[m.mois - 1]} ${m.n}`).join(", ")}`} />
+      <p class="mois-liens">Le bilan de chaque mois&nbsp;: {b.parMois.map((m, i) => <>{i > 0 && " · "}<a href={`/bilan/${annee}/${String(m.mois).padStart(2, "0")}`}>{MOIS_COURTS[m.mois - 1]}</a></>)}</p>
       <h3 class="petit-titre">Où étaient vendus les produits</h3>
       <p class="note-bilan">
         {nombre(b.portee.nationale)} rappels concernaient des produits vendus dans toute la France ({pourcent(pc(b.portee.nationale, b.total))}),
@@ -341,6 +342,7 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
   .hausse { color: var(--brique-texte); }
   .baisse { color: var(--sauge-texte); }
   .methode .btn { display: inline-flex; }
+  .mois-liens { margin: 6px 0 0; font-size: 13px; color: var(--second); }
   .affaires { margin: 0; padding-left: 1.4em; font-size: 14px; }
   .affaires li { padding: 4px 0; border-top: 1px solid var(--filet); }
   .affaires li:first-child { border-top: 0; }

@@ -3,6 +3,7 @@
 // publiées à quelques jours ou semaines d'intervalle), que RappelConso publie une à une.
 // En tête, une réponse datée ; puis comment reconnaître le produit (l'ovale de
 // salubrité), la chronologie, les marques et enseignes, et la liste des fiches.
+import BoutonPartager from "../../components/BoutonPartager.astro";
 import ListeRappels from "../../components/ListeRappels.astro";
 import Base from "../../layouts/Base.astro";
 import { affaire, affairesDEtablissement, de, nomAffaire, risqueDansPhrase } from "../../lib/affaires.ts";
@@ -61,6 +62,7 @@ const jsonLd = {
   about: { "@type": "Organization", name: nom, identifier: ovale, ...(a.commune ? { address: { "@type": "PostalAddress", addressLocality: a.commune, addressCountry: "FR" } } : {}) },
   isPartOf: { "@id": new URL("/#site", site).href },
 };
+const textePartage = `${nombre(a.n)} produits rappelés${a.risque ? ` pour ${risqueDansPhrase(a.risque.nom)}` : ""}, venant de ${nom}${a.nom && a.commune ? ` (${a.commune})` : ""}. La liste complète pour vérifier vos produits :`;
 const autres = memeEtablissement.filter((x) => x.slug !== a.slug);
 const annee = a.debut.slice(0, 4);
 ---
@@ -70,6 +72,7 @@ const annee = a.debut.slice(0, 4);
       <p class="ariane"><a href="/">Accueil</a> / <a href="/affaires">Affaires</a> / {nom}, {periode}</p>
       <h1>{nom}&nbsp;: {nombre(a.n)} produits rappelés{a.risque && <> pour {risqueDansPhrase(a.risque.nom)}</>}</h1>
       <p class="reponse-page">{reponse}</p>
+      <BoutonPartager url={new URL(`/affaires/${a.slug}`, site).href} texte={textePartage} type="affaire" />
       {a.active && <p class="affaire-active">Affaire récente&nbsp;: le dernier rappel date du {dateLongue(a.fin)}. D'autres fiches peuvent s'ajouter.</p>}
     </div>
   </div>

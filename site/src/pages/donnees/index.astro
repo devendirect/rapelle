@@ -1,0 +1,118 @@
+---
+// Page Données : les fiches enrichies par Rappelle, à télécharger (CSV complet ou par année)
+// ou à lire par l'API, sous Licence Ouverte. Décrite en Dataset pour Google Dataset Search.
+import Base from "../../layouts/Base.astro";
+import { anneesDisponibles, resumeAnnees } from "../../lib/bilan.ts";
+import { COLONNES } from "../../lib/export.ts";
+import { dateLongue, nombre } from "../../lib/format.ts";
+import { derniereMiseAJour } from "../../lib/requetes.ts";
+
+const [annees, maj] = await Promise.all([resumeAnnees(), derniereMiseAJour()]);
+const total = annees.reduce((t, a) => t + a.total, 0);
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const lien = (chemin: string) => new URL(chemin, site).href;
+const description = `Les ${nombre(total)} rappels de produits publiés en France depuis 2021, enrichis par Rappelle (marques et enseignes reconnues, établissements agréés, zone de vente), en CSV ou par API, sous Licence Ouverte 2.0.`;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  name: "Rappels de produits en France, enrichis par Rappelle",
+  description: `Une ligne par fiche RappelConso publiée depuis 2021, avec la marque et les enseignes reconnues par Rappelle, les risques, les numéros d'agrément sanitaire, la zone de vente (nationale, régionale, locale) et les départements. Mis à jour chaque jour.`,
+  url: lien("/donnees"),
+  inLanguage: "fr-FR",
+  temporalCoverage: "2021-01-01/..",
+  spatialCoverage: { "@type": "Place", name: "France" },
+  license: "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+  isBasedOn: "https://www.data.gouv.fr/datasets/rappelconso-v2-rappels-de-produits",
+  creator: { "@type": "Organization", name: "Rappelle", url: site.href },
+  ...(maj ? { dateModified: new Date(maj).toISOString().slice(0, 10) } : {}),
+  distribution: [
+    { "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: lien("/donnees/rappels.csv") },
+    { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: lien("/api/rappels") },
+  ],
+};
+const exempleApi = `${lien("/api/rappels")}?depuis=2026-12-01&jusqua=2026-12-31`;
+---
+<Base titre="Données" titrePage="Données ouvertes : les rappels de produits en CSV et par API" ariane={[["Données"]]} description={description} jsonLd={jsonLd}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Données</p>
+      <h1>Données ouvertes</h1>
+      <p class="reponse-page">
+        Les {nombre(total)} rappels de produits publiés en France depuis 2021, avec ce que Rappelle y ajoute&nbsp;: marques et
+        enseignes reconnues, établissements agréés, zone de vente traduite en départements. Libres de réutilisation, sous Licence
+        Ouverte 2.0{maj && <>, mis à jour le {dateLongue(maj)}</>}.
+      </p>
+    </div>
+  </div>
+
+  <div class="donnees-grille">
+    <section class="rubrique" aria-labelledby="t-telecharger">
+      <h2 id="t-telecharger">Télécharger</h2>
+      <p><a class="btn plein bouton-csv" href="/donnees/rappels.csv" download>Toutes les fiches depuis 2021 (CSV)</a></p>
+      <p class="note-donnees">Une ligne par fiche, séparateur point-virgule, encodage UTF-8&nbsp;: le fichier s'ouvre directement dans un tableur.</p>
+      <h3 class="petit-titre">Par année</h3>
+      <ul class="annees-csv num">
+        {anneesDisponibles().reverse().map((a) => {
+          const r = annees.find((x) => x.annee === a);
+          return <li><a href={`/bilan/${a}.csv`} download>{a}</a> <span>{nombre(r?.total ?? 0)} fiches{r && !r.complete && ", année en cours"} · <a href={`/bilan/${a}`}>le bilan {a}</a></span></li>;
+        })}
+      </ul>
+    </section>
+
+    <section class="rubrique" aria-labelledby="t-api">
+      <h2 id="t-api">API</h2>
+      <p>Les mêmes champs, en JSON, sans clé ni inscription&nbsp;:</p>
+      <pre class="code-donnees"><code>{exempleApi}</code></pre>
+      <ul class="params-api">
+        <li><code>depuis</code>, <code>jusqua</code>&nbsp;: dates de publication, AAAA-MM-JJ (par défaut, les 30 derniers jours).</li>
+        <li><code>limite</code>&nbsp;: au plus 1&nbsp;000 fiches par appel&nbsp;; <code>tronque</code> vaut <code>true</code> s'il en reste.</li>
+      </ul>
+      <p class="note-donnees">Ouverte aux autres sites (CORS). Réponses gardées 10 minutes en cache. Merci de ne pas dépasser un appel par minute.</p>
+    </section>
+
+    <section class="rubrique colonnes" aria-labelledby="t-colonnes">
+      <h2 id="t-colonnes">Les colonnes</h2>
+      <table class="tab-colonnes">
+        <thead><tr><th scope="col">Colonne</th><th scope="col">Contenu</th></tr></thead>
+        <tbody>{COLONNES.map(([c, d]) => <tr><th scope="row"><code>{c}</code></th><td>{d}</td></tr>)}</tbody>
+      </table>
+      <p class="note-donnees">
+        Une fiche correspond à un produit ou à une marque&nbsp;: un même incident en donne souvent plusieurs (voir les
+        <a href="/affaires">affaires</a>). Les fiches retirées par la source ne figurent pas. Détail des règles&nbsp;:
+        <a href="/methode">notre méthode</a>.
+      </p>
+    </section>
+
+    <section class="rubrique" aria-labelledby="t-licence">
+      <h2 id="t-licence">Licence et citation</h2>
+      <p>
+        Données sous <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" rel="external">Licence Ouverte 2.0</a>&nbsp;:
+        réutilisation libre, y compris commerciale, à condition de citer la source et la date de mise à jour.
+      </p>
+      <p>Citation proposée&nbsp;: <q>Rappelle (rappelle.fr), d'après RappelConso (DGCCRF)</q>, avec un lien vers cette page.</p>
+      <p class="note-donnees">
+        Les fiches d'origine sont publiées par la DGCCRF sur
+        <a href="https://www.data.gouv.fr/datasets/rappelconso-v2-rappels-de-produits" rel="external">data.gouv.fr</a>.
+        Une question, une réutilisation à signaler&nbsp;: <a href="mailto:contact@rappelle.fr">contact@rappelle.fr</a>.
+      </p>
+    </section>
+  </div>
+</Base>
+
+<style is:global>
+  .donnees-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  @media (min-width: 900px) { .donnees-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } .donnees-grille .colonnes { grid-column: 1 / -1; } }
+  .bouton-csv { display: inline-flex; }
+  .note-donnees { font-size: 14px; color: var(--second); }
+  .annees-csv { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .annees-csv li { padding: 4px 0; border-top: 1px solid var(--filet); }
+  .annees-csv li:first-child { border-top: 0; }
+  .annees-csv > li > a { font-weight: 700; margin-right: 8px; }
+  .annees-csv span { color: var(--second); }
+  .code-donnees { margin: 0 0 8px; padding: 8px 10px; background: var(--fond); border: 1px solid var(--filet); border-radius: 8px; font-size: 13px; overflow-x: auto; }
+  .params-api { margin: 0 0 8px; padding-left: 1.2em; font-size: 14px; }
+  .tab-colonnes { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .tab-colonnes th, .tab-colonnes td { padding: 4px 6px; border-top: 1px solid var(--filet); text-align: left; vertical-align: top; font-weight: 400; }
+  .tab-colonnes th:first-child { padding-left: 0; white-space: nowrap; }
+  .tab-colonnes thead th { border-top: 0; font-size: 12px; color: var(--second); font-weight: 600; }
+</style>

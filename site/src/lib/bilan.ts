@@ -14,12 +14,12 @@ export const PREMIERE_ANNEE = 2021;
 const FOURRE_TOUT = new Set(["autre-risque", "autres", "autres-moyens-de-deplacement"]);
 const DUREE_CACHE = 60 * 60 * 1000;
 
-interface Nomme {
+export interface Nomme {
   s: string;
   n: string;
 }
 
-interface LigneFiche {
+export interface LigneFiche {
   numero: string;
   an: number;
   mois: number;
@@ -34,6 +34,8 @@ interface LigneFiche {
   enseignes: Nomme[];
   agrements: string[];
   portee: "nationale" | "regionale" | "locale" | "non_precisee";
+  /** Départements d'une vente locale (ni nationale, ni régionale) ; vide sinon. */
+  departements: string[];
   modifiee: boolean;
 }
 
@@ -135,6 +137,11 @@ export async function resumeAnnees(): Promise<AnneeResume[]> {
 
 /** Fiches publiées pendant l'année et l'année d'avant. */
 function lireFiches(annee: number): Promise<LigneFiche[]> {
+  return lireFichesEntre(`${annee - 1}-01-01`, `${annee + 1}-01-01`);
+}
+
+/** Fiches publiées entre deux dates « AAAA-MM-JJ » (fin exclue), à l'heure de Paris. */
+export function lireFichesEntre(debut: string, fin: string): Promise<LigneFiche[]> {
   return lignes<LigneFiche>(
     `SELECT f.numero_fiche AS numero,
             extract(year FROM p.t)::int AS an, extract(month FROM p.t)::int AS mois,
@@ -151,20 +158,23 @@ function lireFiches(annee: number): Promise<LigneFiche[]> {
                  WHEN f.regions_vente IS NOT NULL THEN 'regionale'
                  WHEN EXISTS (SELECT 1 FROM fiche_departement fd WHERE fd.fiche_id = f.id) THEN 'locale'
                  ELSE 'non_precisee' END AS portee,
+            CASE WHEN f.vente_france_entiere OR f.regions_vente IS NOT NULL THEN '{}'::text[]
+                 ELSE coalesce((SELECT array_agg(fd.departement_code::text) FROM fiche_departement fd
+                                WHERE fd.fiche_id = f.id AND NOT fd.par_region), '{}') END AS departements,
             EXISTS (SELECT 1 FROM evenement_fiche e WHERE e.fiche_id = f.id AND e.type = 'modification') AS modifiee
      FROM fiche f
      JOIN categorie c ON c.id = f.categorie_id
      LEFT JOIN marque m ON m.id = f.marque_id
      CROSS JOIN LATERAL (SELECT f.date_publication AT TIME ZONE 'Europe/Paris' AS t) p
      WHERE f.presente_dans_source
-       AND f.date_publication >= make_timestamptz($1 - 1, 1, 1, 0, 0, 0, 'Europe/Paris')
-       AND f.date_publication < make_timestamptz($1 + 1, 1, 1, 0, 0, 0, 'Europe/Paris')`,
-    [annee],
+       AND f.date_publication >= ($1::date)::timestamp AT TIME ZONE 'Europe/Paris'
+       AND f.date_publication < ($2::date)::timestamp AT TIME ZONE 'Europe/Paris'`,
+    [debut, fin],
   );
 }
 
 /** Compte par clé, avec la valeur de l'année d'avant ; trié, fourre-tout en dernier. */
-function classer(
+export function classer(
   courantes: LigneFiche[],
   precedentes: LigneFiche[],
   cles: (f: LigneFiche) => Nomme[],
@@ -275,49 +285,4 @@ export async function bilan(annee: number): Promise<Bilan | null> {
   };
   cache.set(annee, { le: Date.now(), bilan: resultat });
   return resultat;
-}
-
-export interface LigneCsv {
-  numero: string;
-  date: string;
-  statut: string;
-  categorie: string;
-  sousCategorie: string | null;
-  libelle: string;
-  marque: string | null;
-  marqueTexte: string | null;
-  risques: string | null;
-  enseignes: string | null;
-  agrements: string | null;
-  portee: string;
-  departements: string | null;
-  modifiee: boolean;
-  lienFicheRappel: string;
-}
-
-/** Une ligne par fiche de l'année, pour le fichier CSV du bilan. */
-export function fichesCsv(annee: number): Promise<LigneCsv[]> {
-  return lignes<LigneCsv>(
-    `SELECT f.numero_fiche AS numero, to_char(f.date_publication AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD') AS date,
-            f.statut, c.nom AS categorie, sc.nom AS "sousCategorie", f.libelle, m.nom AS marque, f.marque_texte AS "marqueTexte",
-            (SELECT string_agg(r.libelle, ' | ' ORDER BY r.id) FROM fiche_risque fr JOIN risque r ON r.id = fr.risque_id WHERE fr.fiche_id = f.id) AS risques,
-            (SELECT string_agg(e.nom, ' | ' ORDER BY e.nom) FROM fiche_enseigne fe JOIN enseigne e ON e.id = fe.enseigne_id
-             WHERE fe.fiche_id = f.id AND e.type = 'enseigne') AS enseignes,
-            array_to_string(f.agrements, ' | ') AS agrements,
-            CASE WHEN f.vente_france_entiere THEN 'nationale' WHEN f.regions_vente IS NOT NULL THEN 'regionale'
-                 WHEN EXISTS (SELECT 1 FROM fiche_departement fd WHERE fd.fiche_id = f.id) THEN 'locale' ELSE 'non precisee' END AS portee,
-            (SELECT string_agg(fd.departement_code, ' | ' ORDER BY fd.departement_code) FROM fiche_departement fd
-             WHERE fd.fiche_id = f.id AND NOT f.vente_france_entiere) AS departements,
-            EXISTS (SELECT 1 FROM evenement_fiche e WHERE e.fiche_id = f.id AND e.type = 'modification') AS modifiee,
-            f.lien_fiche_rappel AS "lienFicheRappel"
-     FROM fiche f
-     JOIN categorie c ON c.id = f.categorie_id
-     LEFT JOIN sous_categorie sc ON sc.id = f.sous_categorie_id
-     LEFT JOIN marque m ON m.id = f.marque_id
-     WHERE f.presente_dans_source
-       AND f.date_publication >= make_timestamptz($1, 1, 1, 0, 0, 0, 'Europe/Paris')
-       AND f.date_publication < make_timestamptz($1 + 1, 1, 1, 0, 0, 0, 'Europe/Paris')
-     ORDER BY f.date_publication, f.numero_fiche`,
-    [annee],
-  );
 }
