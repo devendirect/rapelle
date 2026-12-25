@@ -1,0 +1,69 @@
+---
+// Liste des affaires : les incidents qui ont donné plusieurs fiches de rappel, les plus
+// récents d'abord, regroupés par année.
+import Base from "../../layouts/Base.astro";
+import { affaires, nomAffaire, TAILLE_MIN } from "../../lib/affaires.ts";
+import { dateCourte, nombre } from "../../lib/format.ts";
+
+const liste = await affaires();
+const actives = liste.filter((a) => a.active);
+const annees = [...new Set(liste.map((a) => a.fin.slice(0, 4)))].sort().reverse();
+const plusGrande = [...liste].sort((a, b) => b.n - a.n)[0];
+const description = `Les incidents qui ont donné plusieurs rappels de produits : ${nombre(liste.length)} affaires depuis 2021, chacune avec ses fiches, sa chronologie, ses marques et ses enseignes.`;
+const periode = (a: (typeof liste)[number]) => (a.debut === a.fin ? dateCourte(a.debut, true) : `${dateCourte(a.debut, true)} → ${dateCourte(a.fin, true)}`);
+---
+<Base titre="Affaires" rubrique="affaires" titrePage="Affaires : les incidents qui ont donné plusieurs rappels de produits" ariane={[["Affaires"]]} description={description}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / Affaires</p>
+      <h1>Affaires&nbsp;: les rappels d'un même incident</h1>
+      <p class="reponse-page">
+        Un incident dans un atelier (Listeria, défaut de fabrication…) donne souvent des dizaines de fiches de rappel, une par produit
+        ou par marque. Rappelle les regroupe&nbsp;: {nombre(liste.length)} affaires depuis 2021
+        {plusGrande && <>, dont la plus étendue compte {nombre(plusGrande.n)} fiches (<a href={`/affaires/${plusGrande.slug}`}>{nomAffaire(plusGrande)}</a>)</>}.
+      </p>
+      <p class="sous">
+        Une affaire réunit au moins {TAILLE_MIN} fiches qui citent le même établissement agréé (la marque de salubrité imprimée sur
+        l'emballage), publiées à moins de 30 jours d'intervalle.
+      </p>
+    </div>
+  </div>
+  <div class="affaires-grille">
+    {actives.length > 0 && (
+      <section class="rubrique" aria-labelledby="t-actives">
+        <h2 id="t-actives">Affaires récentes</h2>
+        <ul class="affaires-l num">
+          {actives.map((a) => (
+            <li><a href={`/affaires/${a.slug}`}><b>{nomAffaire(a)}</b><span>{nombre(a.n)} fiches{a.risque && ` · ${a.risque.nom}`} · {periode(a)}</span></a></li>
+          ))}
+        </ul>
+      </section>
+    )}
+    {annees.map((an) => {
+      const delAnnee = liste.filter((a) => a.fin.slice(0, 4) === an && !a.active);
+      return delAnnee.length > 0 && (
+        <section class="rubrique" aria-labelledby={`t-${an}`}>
+          <h2 id={`t-${an}`}>{an} <span class="compte">{nombre(delAnnee.length)} affaires</span></h2>
+          <ul class="affaires-l num">
+            {delAnnee.map((a) => (
+              <li><a href={`/affaires/${a.slug}`}><b>{nomAffaire(a)}</b><span>{nombre(a.n)} fiches{a.risque && ` · ${a.risque.nom}`} · {periode(a)}</span></a></li>
+            ))}
+          </ul>
+          <p class="note"><a href={`/bilan/${an}`}>Le bilan des rappels {an}</a></p>
+        </section>
+      );
+    })}
+  </div>
+</Base>
+
+<style is:global>
+  .affaires-grille { display: grid; gap: 12px; padding-bottom: 14px; align-content: start; }
+  @media (min-width: 900px) { .affaires-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .affaires-grille h2 .compte { font-size: 14px; font-weight: 500; color: var(--second); font-stretch: 100%; }
+  .affaires-l { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .affaires-l a { display: grid; padding: 4px 0; border-top: 1px solid var(--filet); text-decoration: none; color: var(--texte); }
+  .affaires-l li:first-child a { border-top: 0; }
+  .affaires-l a:hover { background: var(--tint); }
+  .affaires-l b { color: var(--main); font-weight: 600; }
+  .affaires-l span { color: var(--second); font-size: 13px; }
+</style>

@@ -3,13 +3,14 @@
 import type { APIRoute } from "astro";
 import { lignes } from "../lib/db.ts";
 import { urlEtablissement, urlFiche } from "../lib/format.ts";
+import { affaires } from "../lib/affaires.ts";
 import { anneesDisponibles, bilanIndexable } from "../lib/bilan.ts";
 import { SEUIL_PAGE_PRODUIT } from "../lib/produits.ts";
 import { chiffresDepartements, chiffresProduits, departementIndexable } from "../lib/requetes.ts";
 
 export const GET: APIRoute = async ({ site }) => {
   const base = site ?? new URL("https://rappelle.fr");
-  const [fiches, categories, risques, marques, enseignes, etablissements, produits, departements] = await Promise.all([
+  const [fiches, categories, risques, marques, enseignes, etablissements, produits, departements, listeAffaires] = await Promise.all([
     // Dernière version observée du contenu (un instantané par changement de la source).
     lignes<{ numero: string; maj: Date }>(
       `SELECT f.numero_fiche AS numero, greatest(f.date_publication, max(s.observe_a)) AS maj
@@ -30,6 +31,8 @@ export const GET: APIRoute = async ({ site }) => {
     chiffresProduits(),
     // Pages par département qui ont un contenu propre (les autres sont en noindex).
     chiffresDepartements(),
+    // Affaires : fiches d'un même incident, datées de leur dernière fiche.
+    affaires(),
   ]);
   const url = (chemin: string, maj?: Date) =>
     `<url><loc>${new URL(chemin, base).href}</loc>${maj ? `<lastmod>${new Date(maj).toISOString().slice(0, 10)}</lastmod>` : ""}</url>`;
@@ -50,6 +53,8 @@ export const GET: APIRoute = async ({ site }) => {
     url("/scanner"),
     url("/pres-de-chez-moi"),
     url("/bilan"),
+    url("/affaires"),
+    ...listeAffaires.map((a) => url(`/affaires/${a.slug}`, new Date(`${a.fin}T12:00:00Z`))),
     // Bilans annuels (celui de l'année en cours à partir du 1er mars).
     ...anneesDisponibles().filter(bilanIndexable).map((a) => url(`/bilan/${a}`)),
     ...categories.map((c) => url(`/categories/${c.slug}`)),

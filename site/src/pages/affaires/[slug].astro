@@ -1,0 +1,145 @@
+---
+// Page d'une affaire : toutes les fiches d'un même incident (même établissement agréé,
+// publiées à quelques jours ou semaines d'intervalle), que RappelConso publie une à une.
+// En tête, une réponse datée ; puis comment reconnaître le produit (l'ovale de
+// salubrité), la chronologie, les marques et enseignes, et la liste des fiches.
+import ListeRappels from "../../components/ListeRappels.astro";
+import Base from "../../layouts/Base.astro";
+import { affaire, affairesDEtablissement, de, nomAffaire, risqueDansPhrase } from "../../lib/affaires.ts";
+import { dateCourte, dateLongue, nombre, nomMarque, numeroAgrement, urlEtablissement } from "../../lib/format.ts";
+import { departements, rappelsParNumeros } from "../../lib/requetes.ts";
+
+const a = await affaire(Astro.params.slug ?? "");
+if (!a) return new Response(null, { status: 404 });
+const [rappels, deps, memeEtablissement] = await Promise.all([rappelsParNumeros(a.numeros), departements(), affairesDEtablissement(a.agrement)]);
+if (rappels.length === 0) return new Response(null, { status: 404 });
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const moisAnnee = (j: string) => `${MOIS[Number(j.slice(5, 7)) - 1]} ${j.slice(0, 4)}`;
+const periode =
+  a.debut.slice(0, 7) === a.fin.slice(0, 7) ? moisAnnee(a.debut)
+  : a.debut.slice(0, 4) === a.fin.slice(0, 4) ? `${MOIS[Number(a.debut.slice(5, 7)) - 1]} à ${moisAnnee(a.fin)}`
+  : `${moisAnnee(a.debut)} à ${moisAnnee(a.fin)}`;
+const dates = a.debut === a.fin ? `Le ${dateLongue(a.debut)}` : `Entre le ${dateLongue(a.debut).replace(a.debut.slice(0, 4) === a.fin.slice(0, 4) ? ` ${a.debut.slice(0, 4)}` : "", "")} et le ${dateLongue(a.fin)}`;
+const nom = nomAffaire(a);
+const ovale = numeroAgrement(a.agrement);
+const dep = deps.find((d) => d.code === a.departement);
+const lieu = [a.commune, dep && `${dep.nom} (${dep.code})`].filter(Boolean).join(", ");
+
+// Ce que les fiches ont en commun, compté.
+const compter = (valeurs: string[]) => {
+  const m = new Map<string, number>();
+  for (const v of valeurs) m.set(v, (m.get(v) ?? 0) + 1);
+  return [...m].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], "fr"));
+};
+const marques = compter(rappels.map((r) => nomMarque(r.marque, r.marqueTexte)).filter((m) => m !== "Sans marque" && m !== "Marque non précisée"));
+const enseignes = compter(rappels.flatMap((r) => r.enseignes));
+const risques = compter(rappels.map((r) => r.risque).filter((r): r is string => !!r));
+const nationaux = rappels.filter((r) => r.franceEntiere).length;
+const parJour = compter(rappels.map((r) => new Date(r.publieLe).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" }))).sort((x, y) => x[0].localeCompare(y[0]));
+
+const liste = (l: [string, number][], max: number) => l.slice(0, max).map(([n]) => n).join(", ");
+const phraseMarques = marques.length === 0 ? "" : marques.length === 1 ? ` Les produits étaient vendus sous la marque ${marques[0]![0]}` : ` Les produits étaient vendus sous ${nombre(marques.length)} marques (${liste(marques, 3)}${marques.length > 3 ? "…" : ""})`;
+const phraseEnseignes = enseignes.length > 0 ? `${phraseMarques ? "," : " Les produits étaient vendus"} notamment chez ${liste(enseignes, 3)}` : "";
+const vendus = nationaux === 0 ? "" : nationaux === rappels.length ? " Tous étaient vendus partout en France." : ` ${nombre(nationaux)} étaient vendus partout en France.`;
+const phraseVente = `${phraseMarques || phraseEnseignes ? `${phraseMarques}${phraseEnseignes}.` : ""}${vendus}`;
+// Sans nom connu (établissement absent d'Alim'confiance), on le désigne par sa commune.
+const parQui = a.nom ? `${nom}${lieu ? `, ${lieu}` : ""}` : a.commune ? `un établissement agréé ${de(a.commune)}${a.commune}${dep ? ` (${dep.nom}, ${dep.code})` : ""}` : `l'établissement ${ovale}`;
+const etat = a.enCours === 0 ? " Tous ces rappels sont aujourd'hui terminés." : a.enCours === a.n ? " Tous ces rappels sont encore en cours." : ` ${nombre(a.enCours)} de ces rappels sont encore en cours.`;
+const reponse = `${dates}, ${nombre(a.n)} fiches de rappel ont été publiées pour des produits préparés ou conditionnés par ${parQui}, d'après la marque de salubrité.${a.risque ? ` Risque : ${a.risque.nom}.` : ""}${etat}${phraseVente}`;
+
+const titre = `${nom} : ${nombre(a.n)} rappels${a.risque ? ` (${a.risque.nom})` : ""}, ${periode}`;
+const site = Astro.site ?? new URL("https://rappelle.fr");
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: titre,
+  description: reponse,
+  inLanguage: "fr-FR",
+  url: new URL(`/affaires/${a.slug}`, site).href,
+  dateModified: a.fin,
+  about: { "@type": "Organization", name: nom, identifier: ovale, ...(a.commune ? { address: { "@type": "PostalAddress", addressLocality: a.commune, addressCountry: "FR" } } : {}) },
+  isPartOf: { "@id": new URL("/#site", site).href },
+};
+const autres = memeEtablissement.filter((x) => x.slug !== a.slug);
+const annee = a.debut.slice(0, 4);
+---
+<Base titre={nom} titrePage={titre} rubrique="affaires" ariane={[["Affaires", "/affaires"], [`${nom}, ${periode}`]]} description={reponse.length > 300 ? `${reponse.slice(0, 297).replace(/\s+\S*$/, "")}…` : reponse} jsonLd={jsonLd}>
+  <div class="page-tete">
+    <div>
+      <p class="ariane"><a href="/">Accueil</a> / <a href="/affaires">Affaires</a> / {nom}, {periode}</p>
+      <h1>{nom}&nbsp;: {nombre(a.n)} produits rappelés{a.risque && <> pour {risqueDansPhrase(a.risque.nom)}</>}</h1>
+      <p class="reponse-page">{reponse}</p>
+      {a.active && <p class="affaire-active">Affaire récente&nbsp;: le dernier rappel date du {dateLongue(a.fin)}. D'autres fiches peuvent s'ajouter.</p>}
+    </div>
+  </div>
+
+  <div class="deux large">
+    <section class="rubrique" aria-labelledby="t-reconnaitre">
+      <h2 id="t-reconnaitre">Votre produit en fait-il partie&nbsp;?</h2>
+      <div class="ovale-l ovale-affaire">
+        <span class="ovale num" role="img" aria-label={`Marque de salubrité : ${ovale}`}><span>FR</span><b>{ovale.replace(/^FR | CE$/g, "")}</b><span>CE</span></span>
+        <p>
+          Cherchez sur l'emballage le petit ovale de la <b>marque de salubrité</b>. S'il porte <b class="num">{ovale}</b>,
+          le produit vient de cet établissement. Comparez ensuite le nom, le lot et la date avec les fiches ci-contre&nbsp;:
+          tous les produits de l'établissement ne sont pas rappelés.
+        </p>
+      </div>
+      <p class="note">Produit concerné&nbsp;? Ne le consommez pas et rapportez-le au magasin. Voir <a href="/que-faire">que faire</a>.</p>
+
+      <h3 class="petit-titre">Chronologie</h3>
+      <ol class="chrono num">
+        {parJour.slice(0, 12).map(([jour, n]) => <li><span>{dateCourte(jour, true)}</span><b>{nombre(n)} {n > 1 ? "fiches" : "fiche"}</b></li>)}
+        {parJour.length > 12 && <li class="chrono-plus">… et {nombre(parJour.length - 12)} autres jours de publication, jusqu'au {dateLongue(a.fin)}</li>}
+      </ol>
+
+      {marques.length > 1 && (
+        <>
+          <h3 class="petit-titre">Marques</h3>
+          <p class="types-p num">{marques.slice(0, 10).map(([m, n], i) => <>{i > 0 && ", "}{m} ({nombre(n)})</>)}{marques.length > 10 && "…"}</p>
+        </>
+      )}
+      {enseignes.length > 0 && (
+        <>
+          <h3 class="petit-titre">Enseignes citées</h3>
+          <p class="types-p num">{enseignes.slice(0, 10).map(([e, n], i) => <>{i > 0 && ", "}{e} ({nombre(n)})</>)}</p>
+        </>
+      )}
+      {risques.length > 1 && (
+        <>
+          <h3 class="petit-titre">Risques cités</h3>
+          <p class="types-p num">{risques.map(([r, n], i) => <>{i > 0 && ", "}{r} ({nombre(n)})</>)}</p>
+        </>
+      )}
+
+      <h3 class="petit-titre">L'établissement</h3>
+      <p class="note-affaire">
+        <a href={urlEtablissement(a.agrement)}>{nom}</a>{lieu && `, ${lieu}`}. Agrément sanitaire {ovale}.
+        {autres.length > 0 && <> Autres affaires&nbsp;: {autres.map((x, i) => <>{i > 0 && ", "}<a href={`/affaires/${x.slug}`}>{moisAnnee(x.debut)} ({nombre(x.n)} fiches)</a></>)}.</>}
+      </p>
+      <p class="note">
+        Regroupement fait par Rappelle&nbsp;: fiches qui citent le même établissement, publiées à moins de 30 jours d'intervalle.
+        Voir aussi <a href={`/bilan/${annee}`}>le bilan {annee}</a>{a.risque && <> et <a href={`/risques/${a.risque.slug}`}>les rappels pour {a.risque.nom}</a></>}.
+      </p>
+    </section>
+
+    <section class="rubrique lignes" aria-labelledby="t-fiches">
+      <div class="entete">
+        <h2 id="t-fiches">Les {nombre(rappels.length)} fiches</h2>
+      </div>
+      <ListeRappels rappels={rappels} annee={a.debut.slice(0, 4) !== new Date().getFullYear().toString()} />
+    </section>
+  </div>
+</Base>
+
+<style is:global>
+  .affaire-active { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--brique-texte); }
+  .ovale-affaire { margin-bottom: 6px; }
+  .ovale-affaire p { margin: 0; font-size: 14px; }
+  .chrono { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .chrono li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid var(--filet); }
+  .chrono li:first-child { border-top: 0; }
+  .chrono b { color: var(--encre); }
+  .chrono-plus { color: var(--second); }
+  .note-affaire { margin: 0 0 6px; font-size: 14px; }
+</style>

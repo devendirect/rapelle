@@ -5,12 +5,21 @@
 // telles quelles ; en fin de page, la méthode et le fichier CSV.
 import Histogramme from "../../components/Histogramme.astro";
 import Base from "../../layouts/Base.astro";
+import { affaires as toutesAffaires } from "../../lib/affaires.ts";
 import { anneesDisponibles, bilan, bilanIndexable } from "../../lib/bilan.ts";
 import { dateCourte, dateLongue, nombre, nomCategorie, nomEtablissement, numeroAgrement, pourcent, urlEtablissement } from "../../lib/format.ts";
 
 const annee = Number(Astro.params.annee);
 const b = /^\d{4}$/.test(Astro.params.annee ?? "") ? await bilan(annee) : null;
 if (!b) return new Response(null, { status: 404 });
+// Page « affaire » d'un établissement cette année-là (la plus grande), sinon la page de l'établissement.
+const listeAffaires = await toutesAffaires();
+const lienAffaire = (agrement: string) => {
+  const x = listeAffaires
+    .filter((y) => y.agrement === agrement && y.fin >= `${annee}-01-01` && y.debut <= `${annee}-12-31`)
+    .sort((p, q) => q.n - p.n)[0];
+  return x ? `/affaires/${x.slug}` : urlEtablissement(agrement);
+};
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -220,13 +229,13 @@ const autresAnnees = anneesDisponibles().filter((a) => a !== annee);
       <section class="rubrique" aria-labelledby="t-affaires">
         <h2 id="t-affaires">Les incidents les plus étendus</h2>
         <p class="note-bilan">
-          Un même incident donne souvent des dizaines de fiches, une par produit ou par marque. Voici les établissements agréés
+          <a href="/affaires">Toutes les affaires</a>. Un même incident donne souvent des dizaines de fiches, une par produit ou par marque. Voici les établissements agréés
           (d'après la marque de salubrité) à l'origine du plus grand nombre de fiches {periode}.
         </p>
         <ol class="affaires num">
           {b.affaires.map((a) => (
             <li>
-              <a href={urlEtablissement(a.agrement)}>{a.nom ? nomEtablissement(a.nom) : numeroAgrement(a.agrement)}</a>
+              <a href={lienAffaire(a.agrement)}>{a.nom ? nomEtablissement(a.nom) : numeroAgrement(a.agrement)}</a>
               <span class="aff-n">{nombre(a.n)} fiches</span>
               <span class="aff-d">
                 {a.commune && `${a.commune} · `}{a.risque && `${a.risque} · `}

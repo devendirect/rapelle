@@ -6,11 +6,14 @@ import TypesProduits from "../../components/TypesProduits.astro";
 import Base from "../../layouts/Base.astro";
 import { agrementDepuisUrl, dateLongue, nombre, nomEtablissement, numeroAgrement } from "../../lib/format.ts";
 import { etablissement } from "../../lib/requetes.ts";
+import { affairesDEtablissement } from "../../lib/affaires.ts";
 
 const agrement = agrementDepuisUrl(Astro.params.id ?? "");
 const e = agrement ? await etablissement(agrement) : null;
 if (!e) return new Response(null, { status: 404 });
 const numero = numeroAgrement(e.agrement);
+const affairesEtab = await affairesDEtablissement(e.agrement);
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const nom = e.nom ? nomEtablissement(e.nom) : `Établissement ${numero}`;
 const lieu = [e.commune, e.departementNom ? `${e.departementNom} (${e.departement})` : e.departement].filter(Boolean).join(", ");
 ---
@@ -31,6 +34,14 @@ const lieu = [e.commune, e.departementNom ? `${e.departementNom} (${e.departemen
       <span class="ovale num" role="img" aria-label={`Marque de salubrité : ${numero}`}><span>FR</span><b>{numero.replace(/^FR | CE$/g, "")}</b><span>CE</span></span>
       <p class="note">Cherchez cet ovale sur l'étiquette : s'il porte ce numéro, le produit vient de cet établissement.</p>
     </div>
+    {affairesEtab.length > 0 && (
+      <>
+        <h3 class="petit-titre">{affairesEtab.length > 1 ? "Affaires" : "Affaire"}</h3>
+        <p class="note-etab">
+          {affairesEtab.map((a, i) => <>{i > 0 && " · "}<a href={`/affaires/${a.slug}`}>{MOIS[Number(a.debut.slice(5, 7)) - 1]} {a.debut.slice(0, 4)}&nbsp;: {nombre(a.n)} fiches{a.risque && `, ${a.risque.nom}`}</a></>)}
+        </p>
+      </>
+    )}
     {e.produits.length > 0 && (
       <>
         <h3 class="petit-titre">Produits concernés</h3>
@@ -54,3 +65,7 @@ const lieu = [e.commune, e.departementNom ? `${e.departementNom} (${e.departemen
     {e.adresse && <p class="note">{e.adresse}{e.codePostal && <>, {e.codePostal}</>} {e.commune}</p>}
   </PageDetail>
 </Base>
+
+<style is:global>
+  .note-etab { margin: 0 0 6px; font-size: 14px; }
+</style>

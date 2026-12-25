@@ -415,6 +415,16 @@ export async function fiche(numero: string): Promise<FicheComplete | null> {
   return { fiche: f, produits, risques, enseignes, departements, evenements, historique, etablissements, alertesEurope: alertesUniques, zones, produitsOff };
 }
 
+/** Résumés des rappels dont on connaît les numéros (une affaire), du plus récent au plus ancien. */
+export async function rappelsParNumeros(numeros: string[]): Promise<RappelResume[]> {
+  if (numeros.length === 0) return [];
+  return lignes<RappelResume>(
+    `SELECT ${COLONNES_RESUME} ${JOINTURES_RESUME}
+     WHERE f.numero_fiche = ANY($1::text[]) AND f.presente_dans_source ORDER BY f.date_publication DESC, f.numero_fiche`,
+    [numeros],
+  );
+}
+
 // ------------------------------------------------------------ accueil
 
 export interface Repartition {

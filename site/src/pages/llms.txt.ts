@@ -38,6 +38,7 @@ Chaque fiche${derniere ? ` (la plus récente : ${lien(urlFiche(derniere.numero))
 - [Rappels par département](${lien("/departements")}) : une page par département (${lien("/departements/973-guyane")}). Elle commence par une phrase datée : rappels en cours propres au département, à sa région, puis nationaux. Elle cite aussi les établissements du département qui ont fabriqué des produits rappelés et les enseignes concernées.
 - [Carte des rappels locaux](${lien("/carte")}) : nombre de rappels limités à un département, rapporté à la population.
 - [Près de chez moi](${lien("/pres-de-chez-moi")}) : les rappels en cours dans les magasins d'une commune.
+- [Affaires](${lien("/affaires")}) : les fiches d'un même incident réunies sur une page (même établissement agréé, publiées à moins de 30 jours d'intervalle) : réponse datée, comment reconnaître le produit grâce à la marque de salubrité, chronologie, marques, enseignes et liste des fiches. RappelConso publie ces fiches une à une.
 - [Bilans annuels](${lien("/bilan")}) : une page par année depuis 2021 (${lien(`/bilan/${derniereAnnee}`)}), avec des chiffres calculés par Rappelle : nombre de rappels et écart avec l'année d'avant, risques en alimentation (dont la part de la Listeria), catégories, marques, enseignes, incidents qui ont donné le plus de fiches. Chaque page commence par une réponse datée et une liste « À retenir ».
 
 ## Données

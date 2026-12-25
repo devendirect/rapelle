@@ -10,7 +10,7 @@ interface Props {
   /** Titre de l'onglet et des résultats de recherche, s'il doit différer du titre de la page. */
   titrePage?: string | undefined;
   description?: string;
-  rubrique?: "rappels" | "categories" | "produits" | "departements" | "risques" | "marques" | "enseignes" | "carte" | "pres" | "scanner" | "mes-produits" | undefined;
+  rubrique?: "rappels" | "categories" | "produits" | "departements" | "affaires" | "risques" | "marques" | "enseignes" | "carte" | "pres" | "scanner" | "mes-produits" | undefined;
   recherche?: string | undefined;
   /** Page de résultats d'une recherche : Matomo la compte comme recherche interne, avec le nombre de résultats. */
   mesureRecherche?: { mot: string; resultats: number; corrigee: boolean } | undefined;
@@ -74,6 +74,7 @@ const EXPLORER = [
   ["marques", "/marques", "Marques"],
   ["enseignes", "/enseignes", "Enseignes"],
   ["departements", "/departements", "Départements"],
+  ["affaires", "/affaires", "Affaires"],
   ["carte", "/carte", "Carte des rappels locaux"],
 ] as const;
 const courant = (cle: string) => (rubrique === cle ? "page" : undefined);

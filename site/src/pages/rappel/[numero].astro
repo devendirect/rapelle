@@ -30,11 +30,14 @@ import { accentuer, dictionnaireAccents } from "../../lib/accents.ts";
 import { construireReperes } from "../../lib/reperes.ts";
 import { EN_CLAIR } from "../../lib/risques-en-clair.ts";
 import { fiche as chargerFiche } from "../../lib/requetes.ts";
+import { affaireDeFiche, nomAffaire } from "../../lib/affaires.ts";
 
 const numero = urlVersNumero(Astro.params.numero ?? "");
 const donnees = await chargerFiche(numero);
 if (!donnees) return new Response(null, { status: 404, statusText: "Fiche introuvable" });
 const { fiche: f, produits, risques, enseignes, departements, evenements, historique, etablissements, alertesEurope, zones } = donnees;
+// Fiche d'un incident qui en a donné plusieurs : lien vers la page qui les réunit.
+const affaireLiee = await affaireDeFiche(f.numero);
 // Classement sanitaire des zones conchylicoles, par groupe de coquillages.
 const SENS_CLASSEMENT: Record<string, string> = {
   A: "consommation directe possible",
@@ -287,6 +290,11 @@ const typesProduit = typesDeFiche(f.libelle, f.modeles, f.categorie).slice(0, 2)
           {typesProduit.map((t, i) => <>{i > 0 && " · "}<a href={`/produits/${t.slug}`}>Tous les rappels {t.de}</a></>)}
         </p>
       )}
+      {affaireLiee && (
+        <p class="meta affaire-liee">
+          Ce rappel fait partie d'une affaire&nbsp;: <a href={`/affaires/${affaireLiee.slug}`}>{affaireLiee.n} produits rappelés venant du même établissement</a> ({nomAffaire(affaireLiee)}{affaireLiee.risque && `, ${affaireLiee.risque.nom}`}).
+        </p>
+      )}
     </div>
     <div class:list={["etat", etat.classe]} role="status">
       <svg viewBox="0 0 26 26" aria-hidden="true">
@@ -383,6 +391,7 @@ const typesProduit = typesDeFiche(f.libelle, f.modeles, f.categorie).slice(0, 2)
               <b>{e.nom ? nomEtablissement(e.nom) : "Un établissement agréé"}</b>{e.commune && <>, {e.commune}</>} ({e.departement})
               <span class="agr">{numeroAgrement(e.agrement)}</span>
               {e.n > 1 ? <a href={urlEtablissement(e.agrement)}>Ses {e.n} rappels</a> : <a href={urlEtablissement(e.agrement)}>Voir l'établissement</a>}
+              {affaireLiee?.agrement === e.agrement && <> · <a href={`/affaires/${affaireLiee.slug}`}>L'affaire ({affaireLiee.n} fiches)</a></>}
             </p>
           ))}
         </div>
